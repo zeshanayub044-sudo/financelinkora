@@ -721,18 +721,22 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting(
 select public.post_journal_entry(current_setting('linkora_test.close_retry')::uuid);
 select is((select status from public.fiscal_year_closings where journal_entry_id=current_setting('linkora_test.close_retry')::uuid),'posted','reclosed fiscal year posts through the ordinary maker-checker process');
 
+insert into public.accounting_periods(org_id,start_date,end_date,is_closed)
+ values(current_setting('linkora_test.org_a')::uuid,
+   date_trunc('month',current_date+interval '1 month')::date,
+   (date_trunc('month',current_date+interval '2 months')::date-1),false);
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
 select set_config('linkora_test.closed_entry',public.create_journal_entry_draft(
- current_setting('linkora_test.org_a')::uuid,current_date,'TEST-CLOSED','Synthetic closed period entry','USD',1,'general',
+ current_setting('linkora_test.org_a')::uuid,date_trunc('month',current_date+interval '1 month')::date,'TEST-CLOSED','Synthetic closed period entry','USD',1,'general',
  jsonb_build_array(
    jsonb_build_object('account_id',current_setting('linkora_test.cash'),'debit','5.00','credit','0'),
    jsonb_build_object('account_id',current_setting('linkora_test.revenue'),'debit','0','credit','5.00')
  )
 )::text,true);
 select is((select status::text from public.journal_entries where id=current_setting('linkora_test.closed_entry')::uuid),'draft','period test entry is an unposted draft');
-update public.accounting_periods set is_closed=true where org_id=current_setting('linkora_test.org_a')::uuid and current_date between start_date and end_date;
-select is((select is_closed from public.accounting_periods where org_id=current_setting('linkora_test.org_a')::uuid and current_date between start_date and end_date),true,'owner can close the current accounting period');
+update public.accounting_periods set is_closed=true where org_id=current_setting('linkora_test.org_a')::uuid and start_date=date_trunc('month',current_date+interval '1 month')::date;
+select is((select is_closed from public.accounting_periods where org_id=current_setting('linkora_test.org_a')::uuid and start_date=date_trunc('month',current_date+interval '1 month')::date),true,'owner can close the current accounting period');
 select throws_ok($$select public.submit_journal_entry(current_setting('linkora_test.closed_entry')::uuid)$$,
  'Accounting period is closed','database rejects submission into a closed accounting period');
 select public.add_organization_member(current_setting('linkora_test.org_a')::uuid,current_setting('linkora_test.outsider')::uuid,'viewer');
