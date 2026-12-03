@@ -502,7 +502,7 @@ select public.queue_journal_entry(current_setting('linkora_test.disposal_entry')
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
 select throws_ok($$select public.approve_journal_entry(current_setting('linkora_test.disposal_entry')::uuid)$$,
- 'Maker-checker: you cannot approve your own entry','disposal maker cannot approve their own journal');
+ 'Maker-checker: the creator cannot approve their own entry','disposal maker cannot approve their own journal');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
 select public.approve_journal_entry(current_setting('linkora_test.disposal_entry')::uuid);
@@ -678,7 +678,7 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting(
 select public.queue_journal_entry(current_setting('linkora_test.close_entry')::uuid);
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
-select throws_ok($$select public.approve_journal_entry(current_setting('linkora_test.close_entry')::uuid)$$,'Maker-checker: you cannot approve your own entry','year-close creator cannot approve their closing journal');
+select throws_ok($$select public.approve_journal_entry(current_setting('linkora_test.close_entry')::uuid)$$,'Maker-checker: the creator cannot approve their own entry','year-close creator cannot approve their closing journal');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
 select public.approve_journal_entry(current_setting('linkora_test.close_entry')::uuid);
