@@ -627,7 +627,7 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting(
 select public.queue_journal_entry(current_setting('linkora_test.payroll_journal')::uuid);
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
-select throws_ok($select public.approve_journal_entry(current_setting('linkora_test.payroll_journal')::uuid)$,'Maker-checker: the creator cannot approve their own entry','payroll creator cannot approve the payroll journal');
+select throws_ok($$select public.approve_journal_entry(current_setting('linkora_test.payroll_journal')::uuid)$$,'Maker-checker: the creator cannot approve their own entry','payroll creator cannot approve the payroll journal');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
 
