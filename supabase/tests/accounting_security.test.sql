@@ -421,11 +421,7 @@ select throws_ok($$select public.post_journal_entry(current_setting('linkora_tes
  'An invoice or bill with active payments cannot be reversed','database prevents reversal while a posted payment remains active');
 select is((select status::text from public.journal_entries where id=current_setting('linkora_test.invoice_entry')::uuid),'posted','blocked invoice reversal leaves the original accounting entry posted');
 select is((select status from public.financial_documents where id=current_setting('linkora_test.invoice')::uuid),'issued','blocked invoice reversal leaves receivable document active');
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
-select public.reject_journal_entry(current_setting('linkora_test.invoice_reversal')::uuid,'Blocked because posted payments remain active');
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
+
 
 select set_config('linkora_test.acquisition_entry',public.create_journal_entry_draft(
  current_setting('linkora_test.org_a')::uuid,current_date,'FA-ACQ-001','Synthetic fixed asset acquisition','USD',1,'general',
