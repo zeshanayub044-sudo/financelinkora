@@ -335,7 +335,7 @@ select is((select count(*)::integer from public.tax_codes where org_id=current_s
 select set_config('linkora_test.purchase_tax_code',public.create_tax_code(current_setting('linkora_test.org_a')::uuid,'VAT-IN-5','Synthetic recoverable VAT','purchases',5,null,current_setting('linkora_test.unclassified')::uuid,current_date,null)::text,true);
 select is((select purchase_account_id from public.tax_codes where id=current_setting('linkora_test.purchase_tax_code')::uuid),current_setting('linkora_test.unclassified')::uuid,'purchase tax is linked to the configured tenant asset account');
 select is((select scope from public.tax_codes where id=current_setting('linkora_test.purchase_tax_code')::uuid),'purchases','purchase tax code retains its purchase-only scope');
-reset role;\nreset role;
+reset role;
 select is((select tax_rate::text from private.resolve_document_tax(current_setting('linkora_test.org_a')::uuid,'bill',current_date,current_setting('linkora_test.purchase_tax_code')::uuid,40.0000,true)),'5.000000','purchase tax resolver returns the configured recoverable rate');
 set local role authenticated;
 select set_config('linkora_test.supplier',public.create_financial_party(current_setting('linkora_test.org_a')::uuid,'supplier','Synthetic Supplier',null,null)::text,true);
