@@ -400,7 +400,7 @@ select is((select status::text from public.journal_entries where id=current_sett
 select is((select sum(debit)=sum(credit) and sum(debit)=6.2500 from public.journal_lines where entry_id=current_setting('linkora_test.rejected_payment_entry')::uuid),true,'corrected payment journal remains balanced at exact NUMERIC precision');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.outsider'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.outsider'),'role','authenticated','aud','authenticated')::text,true);
-select throws_ok($select public.correct_and_resubmit_financial_document_payment(current_setting('linkora_test.rejected_payment')::uuid,current_date,current_setting('linkora_test.cash')::uuid,'7.0000','OTHER')$,
+select throws_ok($$select public.correct_and_resubmit_financial_document_payment(current_setting('linkora_test.rejected_payment')::uuid,current_date,current_setting('linkora_test.cash')::uuid,'7.0000','OTHER')$$,
  'Only the payment creator may correct it','another organization member cannot correct the payment creator record');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
