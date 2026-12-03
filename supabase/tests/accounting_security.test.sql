@@ -696,7 +696,7 @@ select throws_ok($$update public.accounting_periods set is_closed=false where or
 select set_config('linkora_test.closed_entry',public.create_journal_entry_draft(current_setting('linkora_test.org_c')::uuid,current_date,'FY-CLOSED-POST','Attempt to post into a closed fiscal year','USD',1,'general',
  jsonb_build_array(jsonb_build_object('account_id',current_setting('linkora_test.close_cash'),'debit','1.0000','credit','0'),jsonb_build_object('account_id',current_setting('linkora_test.close_revenue'),'debit','0','credit','1.0000')))::text,true);
 select throws_ok($$select public.submit_journal_entry(current_setting('linkora_test.closed_entry')::uuid)$$,'Fiscal year is closed','database rejects submission into an earlier closed fiscal year period');
-do $
+do $$
 declare next_year_start date:=make_date(extract(year from current_date)::integer+1,1,1);
 begin
  if not exists(select 1 from public.accounting_periods p where p.org_id=current_setting('linkora_test.org_c')::uuid and next_year_start between p.start_date and p.end_date) then
@@ -704,7 +704,7 @@ begin
    values(current_setting('linkora_test.org_c')::uuid,next_year_start,next_year_start+30,false);
  end if;
 end;
-$;
+$$;
 select set_config('linkora_test.close_reversal',public.reverse_journal_entry(current_setting('linkora_test.close_entry')::uuid,make_date(extract(year from current_date)::integer+1,1,1),'Synthetic fiscal close reversal')::text,true);
 select public.submit_journal_entry(current_setting('linkora_test.close_reversal')::uuid);
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
