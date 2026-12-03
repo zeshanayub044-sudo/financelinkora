@@ -218,7 +218,7 @@ select is(
 select set_config('linkora_test.transfer_bad',public.create_journal_entry_draft(
  current_setting('linkora_test.org_a')::uuid,current_date,'TEST-BANK-BAD','Invalid split bank transfer','USD',1,'bank_transfer',
  jsonb_build_array(
-   jsonb_build_object('account_id',current_setting('linkora_test.cash'),'debit','10.00','credit','0'),
+   jsonb_build_object('account_id',current_setting('linkora_test.cash'),'debit','0','credit','10.00'),
    jsonb_build_object('account_id',current_setting('linkora_test.bank'),'debit','0','credit','5.00'),
    jsonb_build_object('account_id',current_setting('linkora_test.bank'),'debit','0','credit','5.00')
  )
@@ -250,7 +250,7 @@ select set_config('linkora_test.transfer_good',public.create_journal_entry_draft
  current_setting('linkora_test.org_a')::uuid,current_date,'TEST-BANK-GOOD','Valid internal bank transfer','USD',1,'bank_transfer',
  jsonb_build_array(
    jsonb_build_object('account_id',current_setting('linkora_test.cash'),'debit','10.00','credit','0'),
-   jsonb_build_object('account_id',current_setting('linkora_test.bank'),'debit','0','credit','10.00')
+   jsonb_build_object('account_id',current_setting('linkora_test.bank'),'debit','10.00','credit','0')
  )
 )::text,true);
 select public.submit_journal_entry(current_setting('linkora_test.transfer_good')::uuid);
