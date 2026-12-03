@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public,extensions;
-select plan(200);
+select plan(202);
 
 select ok(to_regclass('public.fixed_asset_disposals') is not null,'fixed-asset disposal records are installed');
 select ok((select relrowsecurity from pg_class where oid='public.fixed_asset_disposals'::regclass),'fixed-asset disposals enforce row level security');
@@ -249,8 +249,8 @@ select throws_ok($$select public.submit_journal_entry(current_setting('linkora_t
 select set_config('linkora_test.transfer_good',public.create_journal_entry_draft(
  current_setting('linkora_test.org_a')::uuid,current_date,'TEST-BANK-GOOD','Valid internal bank transfer','USD',1,'bank_transfer',
  jsonb_build_array(
-   jsonb_build_object('account_id',current_setting('linkora_test.cash'),'debit','10.00','credit','0'),
-   jsonb_build_object('account_id',current_setting('linkora_test.bank'),'debit','0','credit','10.00')
+   jsonb_build_object('account_id',current_setting('linkora_test.cash'),'debit','0','credit','10.00'),
+   jsonb_build_object('account_id',current_setting('linkora_test.bank'),'debit','10.00','credit','0')
  )
 )::text,true);
 select public.submit_journal_entry(current_setting('linkora_test.transfer_good')::uuid);
@@ -334,6 +334,10 @@ select throws_ok($$update public.tax_codes set rate=0 where id=current_setting('
 select is((select count(*)::integer from public.tax_codes where org_id=current_setting('linkora_test.org_b')::uuid),0,'tax code RLS hides another organization tax settings');
 select set_config('linkora_test.purchase_tax_code',public.create_tax_code(current_setting('linkora_test.org_a')::uuid,'VAT-IN-5','Synthetic recoverable VAT','purchases',5,null,current_setting('linkora_test.unclassified')::uuid,current_date,null)::text,true);
 select is((select purchase_account_id from public.tax_codes where id=current_setting('linkora_test.purchase_tax_code')::uuid),current_setting('linkora_test.unclassified')::uuid,'purchase tax is linked to the configured tenant asset account');
+select is((select scope from public.tax_codes where id=current_setting('linkora_test.purchase_tax_code')::uuid),'purchases','purchase tax code retains its purchase-only scope');
+select set_config('role','none',true);
+select is((select tax_rate::text from private.resolve_document_tax(current_setting('linkora_test.org_a')::uuid,'bill',current_date,current_setting('linkora_test.purchase_tax_code')::uuid,40.0000,true)),'5.000000','purchase tax resolver returns the configured recoverable rate');
+select set_config('role','authenticated',true);
 select set_config('linkora_test.supplier',public.create_financial_party(current_setting('linkora_test.org_a')::uuid,'supplier','Synthetic Supplier',null,null)::text,true);
 select throws_ok($$select public.create_financial_document_draft(current_setting('linkora_test.org_a')::uuid,'invoice',current_setting('linkora_test.customer')::uuid,'INV-WRONG-TAX',current_date,current_date,current_setting('linkora_test.receivable')::uuid,jsonb_build_array(jsonb_build_object('account_id',current_setting('linkora_test.revenue'),'amount','1','description','Wrong tax scope','tax_code_id',current_setting('linkora_test.purchase_tax_code'))))$$,
  'Tax code is not valid for this document type','purchase-only tax code cannot be applied to a sales invoice');
@@ -402,8 +406,13 @@ select set_config('request.jwt.claim.sub',current_setting('linkora_test.outsider
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.outsider'),'role','authenticated','aud','authenticated')::text,true);
 select throws_ok($$select public.correct_and_resubmit_financial_document_payment(current_setting('linkora_test.rejected_payment')::uuid,current_date,current_setting('linkora_test.cash')::uuid,'7.0000','OTHER')$$,
  'Only the payment creator may correct it','another organization member cannot correct the payment creator record');
+select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
+select public.queue_journal_entry(current_setting('linkora_test.rejected_payment_entry')::uuid);
+select public.approve_journal_entry(current_setting('linkora_test.rejected_payment_entry')::uuid);
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
+select public.post_journal_entry(current_setting('linkora_test.rejected_payment_entry')::uuid);
 select set_config('linkora_test.invoice_reversal',public.reverse_journal_entry(current_setting('linkora_test.invoice_entry')::uuid,current_date,'Synthetic correction test')::text,true);
 select public.submit_journal_entry(current_setting('linkora_test.invoice_reversal')::uuid);
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
@@ -416,6 +425,7 @@ select throws_ok($$select public.post_journal_entry(current_setting('linkora_tes
  'An invoice or bill with active payments cannot be reversed','database prevents reversal while a posted payment remains active');
 select is((select status::text from public.journal_entries where id=current_setting('linkora_test.invoice_entry')::uuid),'posted','blocked invoice reversal leaves the original accounting entry posted');
 select is((select status from public.financial_documents where id=current_setting('linkora_test.invoice')::uuid),'issued','blocked invoice reversal leaves receivable document active');
+
 
 select set_config('linkora_test.acquisition_entry',public.create_journal_entry_draft(
  current_setting('linkora_test.org_a')::uuid,current_date,'FA-ACQ-001','Synthetic fixed asset acquisition','USD',1,'general',
@@ -492,7 +502,7 @@ select public.queue_journal_entry(current_setting('linkora_test.disposal_entry')
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
 select throws_ok($$select public.approve_journal_entry(current_setting('linkora_test.disposal_entry')::uuid)$$,
- 'Maker-checker: you cannot approve your own entry','disposal maker cannot approve their own journal');
+ 'Maker-checker: the creator cannot approve their own entry','disposal maker cannot approve their own journal');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
 select public.approve_journal_entry(current_setting('linkora_test.disposal_entry')::uuid);
@@ -612,10 +622,15 @@ select is((select count(*)::integer from public.payroll_run_lines where run_id=c
 select set_config('linkora_test.payroll_journal',public.submit_payroll_run(current_setting('linkora_test.payroll_run')::uuid)::text,true);
 select is((select status::text from public.journal_entries where id=current_setting('linkora_test.payroll_journal')::uuid),'submitted','payroll submission creates a normal maker-checker journal');
 select is((select sum(debit)::numeric=sum(credit)::numeric from public.journal_lines where entry_id=current_setting('linkora_test.payroll_journal')::uuid),true,'payroll journal balances using exact NUMERIC amounts');
-select throws_ok($$select public.approve_journal_entry(current_setting('linkora_test.payroll_journal')::uuid)$$,'Maker-checker: the creator cannot approve their own entry','payroll creator cannot approve the payroll journal');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
 select public.queue_journal_entry(current_setting('linkora_test.payroll_journal')::uuid);
+select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
+select throws_ok($$select public.approve_journal_entry(current_setting('linkora_test.payroll_journal')::uuid)$$,'Maker-checker: the creator cannot approve their own entry','payroll creator cannot approve the payroll journal');
+select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
+
 select public.reject_journal_entry(current_setting('linkora_test.payroll_journal')::uuid,'Correct the synthetic payroll amount');
 select is((select status from public.payroll_runs where id=current_setting('linkora_test.payroll_run')::uuid),'draft','rejected payroll journal returns its run to an editable draft');
 select is((select rejection_reason from public.journal_entries where id=current_setting('linkora_test.payroll_journal')::uuid),'Correct the synthetic payroll amount','payroll rejection retains its required reason in the journal audit record');
@@ -663,7 +678,7 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting(
 select public.queue_journal_entry(current_setting('linkora_test.close_entry')::uuid);
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
-select throws_ok($$select public.approve_journal_entry(current_setting('linkora_test.close_entry')::uuid)$$,'Maker-checker: you cannot approve your own entry','year-close creator cannot approve their closing journal');
+select throws_ok($$select public.approve_journal_entry(current_setting('linkora_test.close_entry')::uuid)$$,'Maker-checker: the creator cannot approve their own entry','year-close creator cannot approve their closing journal');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
 select public.approve_journal_entry(current_setting('linkora_test.close_entry')::uuid);
@@ -681,8 +696,15 @@ select throws_ok($$update public.accounting_periods set is_closed=false where or
 select set_config('linkora_test.closed_entry',public.create_journal_entry_draft(current_setting('linkora_test.org_c')::uuid,current_date,'FY-CLOSED-POST','Attempt to post into a closed fiscal year','USD',1,'general',
  jsonb_build_array(jsonb_build_object('account_id',current_setting('linkora_test.close_cash'),'debit','1.0000','credit','0'),jsonb_build_object('account_id',current_setting('linkora_test.close_revenue'),'debit','0','credit','1.0000')))::text,true);
 select throws_ok($$select public.submit_journal_entry(current_setting('linkora_test.closed_entry')::uuid)$$,'Fiscal year is closed','database rejects submission into an earlier closed fiscal year period');
-insert into public.accounting_periods(org_id,start_date,end_date,is_closed)
- values(current_setting('linkora_test.org_c')::uuid,make_date(extract(year from current_date)::integer+1,1,1),make_date(extract(year from current_date)::integer+1,1,31),false);
+do $$
+declare next_year_start date:=make_date(extract(year from current_date)::integer+1,1,1);
+begin
+ if not exists(select 1 from public.accounting_periods p where p.org_id=current_setting('linkora_test.org_c')::uuid and next_year_start between p.start_date and p.end_date) then
+   insert into public.accounting_periods(org_id,start_date,end_date,is_closed)
+   values(current_setting('linkora_test.org_c')::uuid,next_year_start,next_year_start+30,false);
+ end if;
+end;
+$$;
 select set_config('linkora_test.close_reversal',public.reverse_journal_entry(current_setting('linkora_test.close_entry')::uuid,make_date(extract(year from current_date)::integer+1,1,1),'Synthetic fiscal close reversal')::text,true);
 select public.submit_journal_entry(current_setting('linkora_test.close_reversal')::uuid);
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
@@ -711,18 +733,24 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting(
 select public.post_journal_entry(current_setting('linkora_test.close_retry')::uuid);
 select is((select status from public.fiscal_year_closings where journal_entry_id=current_setting('linkora_test.close_retry')::uuid),'posted','reclosed fiscal year posts through the ordinary maker-checker process');
 
+select set_config('linkora_test.future_period_start',
+ (select (max(end_date)+1)::text from public.accounting_periods where org_id=current_setting('linkora_test.org_a')::uuid),true);
+insert into public.accounting_periods(org_id,start_date,end_date,is_closed)
+ values(current_setting('linkora_test.org_a')::uuid,
+   current_setting('linkora_test.future_period_start')::date,
+   (current_setting('linkora_test.future_period_start')::date+interval '1 month - 1 day')::date,false);
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
 select set_config('linkora_test.closed_entry',public.create_journal_entry_draft(
- current_setting('linkora_test.org_a')::uuid,current_date,'TEST-CLOSED','Synthetic closed period entry','USD',1,'general',
+ current_setting('linkora_test.org_a')::uuid,current_setting('linkora_test.future_period_start')::date,'TEST-CLOSED','Synthetic closed period entry','USD',1,'general',
  jsonb_build_array(
    jsonb_build_object('account_id',current_setting('linkora_test.cash'),'debit','5.00','credit','0'),
    jsonb_build_object('account_id',current_setting('linkora_test.revenue'),'debit','0','credit','5.00')
  )
 )::text,true);
 select is((select status::text from public.journal_entries where id=current_setting('linkora_test.closed_entry')::uuid),'draft','period test entry is an unposted draft');
-update public.accounting_periods set is_closed=true where org_id=current_setting('linkora_test.org_a')::uuid and current_date between start_date and end_date;
-select is((select is_closed from public.accounting_periods where org_id=current_setting('linkora_test.org_a')::uuid and current_date between start_date and end_date),true,'owner can close the current accounting period');
+update public.accounting_periods set is_closed=true where org_id=current_setting('linkora_test.org_a')::uuid and start_date=current_setting('linkora_test.future_period_start')::date;
+select is((select is_closed from public.accounting_periods where org_id=current_setting('linkora_test.org_a')::uuid and start_date=current_setting('linkora_test.future_period_start')::date),true,'owner can close the current accounting period');
 select throws_ok($$select public.submit_journal_entry(current_setting('linkora_test.closed_entry')::uuid)$$,
  'Accounting period is closed','database rejects submission into a closed accounting period');
 select public.add_organization_member(current_setting('linkora_test.org_a')::uuid,current_setting('linkora_test.outsider')::uuid,'viewer');
