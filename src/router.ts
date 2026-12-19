@@ -13,3 +13,14 @@ export const router = createRouter({
  ],
  scrollBehavior() { return { top: 0 }; }
 });
+
+router.beforeEach(async (to) => {
+ if (!supabase) return true;
+ const { data: { session } } = await supabase.auth.getSession();
+ if (to.meta.public) {
+  if (session && to.path !== "/reset-password") return "/dashboard";
+  return true;
+ }
+ if (!session) return { path: "/login", query: { redirect: to.fullPath } };
+ return true;
+});
