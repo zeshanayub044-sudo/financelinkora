@@ -58,17 +58,23 @@ async function load(){
    if(r.error)throw r.error;accounts.value=(r.data||[]) as AccountOption[];rows.value=accounts.value;
    if(page.value==="journal-new"){const [d,p]=await Promise.all([supabase.from("departments").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code"),supabase.from("projects").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code")]);if(d.error)throw d.error;if(p.error)throw p.error;departments.value=(d.data||[]) as DimensionOption[];projects.value=(p.data||[]) as DimensionOption[];}
   }else if(page.value==="journal-detail"){
-   const [entryResult,lineResult,accountResult]=await Promise.all([
+   const [entryResult,lineResult,accountResult,departmentResult,projectResult]=await Promise.all([
     supabase.from("journal_entries").select("id,org_id,entry_no,entry_date,reference,description,currency,exchange_rate,entry_kind,status,created_by,approved_by,created_at,submitted_at,posted_at,rejection_reason,reversal_reason,reverses_id").eq("org_id",orgId).eq("id",entryId.value).single(),
     supabase.rpc("journal_entry_lines_with_dimensions_exact",{p_entry:entryId.value}),
-    supabase.from("accounts").select("id,code,name,type").eq("org_id",orgId)
+    supabase.from("accounts").select("id,code,name,type").eq("org_id",orgId),
+    supabase.from("departments").select("id,code,name").eq("org_id",orgId),
+    supabase.from("projects").select("id,code,name").eq("org_id",orgId)
    ]);
    if(entryResult.error)throw entryResult.error;
    if(lineResult.error)throw lineResult.error;
    if(accountResult.error)throw accountResult.error;
+   if(departmentResult.error)throw departmentResult.error;
+   if(projectResult.error)throw projectResult.error;
    selectedEntry.value=entryResult.data;
    const accountMap=new Map((accountResult.data||[]).map((a:any)=>[a.id,a]));
-   selectedLines.value=(lineResult.data||[]).map((l:any)=>({...l,account:accountMap.get(l.account_id)||null}));
+   const departmentMap=new Map((departmentResult.data||[]).map((d:any)=>[d.id,d]));
+   const projectMap=new Map((projectResult.data||[]).map((p:any)=>[p.id,p]));
+   selectedLines.value=(lineResult.data||[]).map((l:any)=>({...l,account:accountMap.get(l.account_id)||null,department:departmentMap.get(l.department_id)||null,project:projectMap.get(l.project_id)||null}));
   }else if(page.value==="journal-entries"||page.value==="approvals"){
    let q=supabase.from("journal_entries").select("id,entry_no,entry_date,description,status,created_by,approved_by").eq("org_id",orgId).order("created_at",{ascending:false}).limit(200);
    if(page.value==="approvals")q=q.in("status",["draft","submitted","pending_approval","approved"]);
@@ -114,6 +120,7 @@ async function workflowAction(id:string,action:string){
  if(!supabase)return;error.value="";
  const args:any={p_entry:id};
  if(action==="reject_journal_entry"){args.p_reason=window.prompt("Enter a reason for rejection:")||"";if(!args.p_reason.trim())return;}
+ if(action==="reverse_journal_entry"){args.p_date=window.prompt("Reversal date (YYYY-MM-DD):",today())||"";if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(args.p_date))return;args.p_reason=window.prompt("Reason for reversal:")||"";if(!args.p_reason.trim())return;}
  try{const r=await supabase.rpc(action,args);if(r.error)throw r.error;notice.value="Workflow action completed.";await load();}
  catch(e){error.value=e instanceof Error?e.message:"Workflow action failed.";}
 }
@@ -160,7 +167,7 @@ onMounted(load);watch(()=>route.path,load);
      <section class="panel">
       <h2>Journal lines</h2>
       <div class="table-wrap"><table><thead><tr><th>Account</th><th>Memo</th><th>Department</th><th>Project</th><th>Debit</th><th>Credit</th></tr></thead>
-       <tbody><tr v-for="line in selectedLines" :key="line.id"><td>{{line.account?.code||'—'}} · {{line.account?.name||line.account_id}}</td><td>{{line.memo||'—'}}</td><td>{{line.department_id||'—'}}</td><td>{{line.project_id||'—'}}</td><td>{{fmt(line.debit)}}</td><td>{{fmt(line.credit)}}</td></tr></tbody>
+       <tbody><tr v-for="line in selectedLines" :key="line.id"><td>{{line.account?.code||'—'}} · {{line.account?.name||line.account_id}}</td><td>{{line.memo||'—'}}</td><td>{{line.department?.code||'—'}}</td><td>{{line.project?.code||'—'}}</td><td>{{fmt(line.debit)}}</td><td>{{fmt(line.credit)}}</td></tr></tbody>
       </table></div>
       <p v-if="!selectedLines.length" class="empty">No journal lines found.</p>
       <div class="action-row" style="margin-top:18px">
