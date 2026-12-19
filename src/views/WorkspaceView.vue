@@ -5,6 +5,7 @@ import TaxView from "./TaxView.vue";
 import JournalDraftForm from "../components/JournalDraftForm.vue";
 import DataTable from "../components/DataTable.vue";
 import FinancialDocumentsView from "../components/FinancialDocumentsView.vue";
+import ReportsView from "./ReportsView.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
 import { formatMoney } from "../lib/utils";
@@ -194,6 +195,8 @@ onMounted(load);watch(()=>route.path,load);
     </template>
     <template v-else-if="(page==='invoices'||page==='bills') && org"><FinancialDocumentsView :org-id="org.id" :currency="currency" :document-type="page==='invoices'?'invoice':'bill'" /></template>
     <template v-else-if="page==='tax' && org"><TaxView :org-id="org.id" :currency="currency" /></template>
+    <template v-else-if="(page==='statements'||page==='cash-flow'||page==='ratios') && org"><ReportsView :org-id="org.id" :currency="currency" :mode="page==='cash-flow'?'cash-flow':page==='ratios'?'ratios':'statements'" /></template>
+    <section v-else-if="page==='reports'" class="panel"><h2>Financial reports</h2><div class="action-row"><RouterLink class="secondary button-link" to="/statements">Financial statements</RouterLink><RouterLink class="secondary button-link" to="/cash-flow">Cash flow</RouterLink><RouterLink class="secondary button-link" to="/reports/ratios">Financial ratios</RouterLink><RouterLink class="secondary button-link" to="/trial-balance">Trial balance</RouterLink><RouterLink class="secondary button-link" to="/ledger">General ledger</RouterLink></div></section>
     <section v-else-if="rows.length" class="panel"><DataTable :rows="rows" :columns="columns"/></section>
     <section v-else-if="['journal-entries','accounts','ledger','trial-balance','periods','audit-logs'].includes(page)" class="panel"><p class="empty">No records found for this organization.</p></section>
     <section v-else class="panel"><h2>{{title}} is being migrated</h2><p class="muted">{{notice||"This module will be enabled after its Vue workflows and data validation are ported. Existing Supabase records and RLS rules are not changed."}}</p></section>
