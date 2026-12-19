@@ -6,7 +6,7 @@ import { formatMoney } from "../lib/utils";
 type ReportRow = Record<string, unknown>;
 const props = defineProps<{ orgId: string; currency: string; mode: "statements" | "cash-flow" | "ratios" }>();
 const today = new Date().toISOString().slice(0, 10);
-const from = ref(`${today.slice(0,4)}-01-01`);
+const from = ref("");
 const to = ref(today);
 const loading = ref(false);
 const error = ref("");
@@ -23,6 +23,7 @@ async function load(){
  if(!supabase)return;
  loading.value=true; error.value="";
  try {
+  if(!from.value){const settings=await supabase.from("organizations").select("fy_start_month").eq("id",props.orgId).single();const month=settings.data?.fy_start_month??1;const year=Number(today.slice(0,4))-(Number(today.slice(5,7))<month?1:0);from.value=year+"-"+String(month).padStart(2,"0")+"-01";}
   if(props.mode==="statements"){
    const [p,b,s,e]=await Promise.all([
     supabase.rpc("profit_and_loss_exact",{p_org:props.orgId,p_from:from.value,p_to:to.value}),
