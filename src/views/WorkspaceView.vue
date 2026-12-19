@@ -12,6 +12,7 @@ import PayrollView from "./PayrollView.vue";
 import FixedAssetsView from "./FixedAssetsView.vue";
 import SettingsView from "./SettingsView.vue";
 import ReceiptAttachmentsView from "../components/ReceiptAttachmentsView.vue";
+import DimensionsView from "./DimensionsView.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
 import { formatMoney } from "../lib/utils";
@@ -105,7 +106,7 @@ async function load(){
    const r=await supabase.from("budgets").select("id,name,start_date,end_date,status,created_at").eq("org_id",orgId).order("created_at",{ascending:false});if(r.error)throw r.error;rows.value=r.data||[];
   }else if(page.value==="projects"||page.value==="departments"){
    const r=await supabase.from(page.value).select("*").eq("org_id",orgId).order("code");if(r.error)throw r.error;rows.value=r.data||[];
-  }else if(["tax","reports","statements","cash-flow","ratios","income","expenses","banking","payroll","fixed-assets","settings"].includes(page.value)){}else{notice.value="This module is being ported from the legacy interface. No sample financial data is displayed.";}
+  }else if(["tax","reports","statements","cash-flow","ratios","income","expenses","banking","payroll","fixed-assets","settings","projects","departments"].includes(page.value)){}else{notice.value="This module is being ported from the legacy interface. No sample financial data is displayed.";}
  }catch(e){error.value=e instanceof Error?e.message:"Unable to load this workspace.";}
  finally{loading.value=false;}
 }
@@ -207,6 +208,7 @@ onMounted(load);watch(()=>route.path,load);
     <template v-else-if="page==='payroll' && org"><PayrollView :org-id="org.id" :currency="currency" :role="org.role" :user-id="userId" /></template>
     <template v-else-if="page==='fixed-assets' && org"><FixedAssetsView :org-id="org.id" :currency="currency" :role="org.role" /></template>
     <template v-else-if="page==='settings' && org"><SettingsView :org-id="org.id" :role="org.role" :user-id="userId" :email="userEmail" /></template>
+    <template v-else-if="(page==='projects'||page==='departments') && org"><DimensionsView :org-id="org.id" :currency="currency" :role="org.role" :kind="page==='projects'?'project':'department'" /></template>
     <template v-else-if="(page==='statements'||page==='cash-flow'||page==='ratios') && org"><ReportsView :org-id="org.id" :currency="currency" :mode="page==='cash-flow'?'cash-flow':page==='ratios'?'ratios':'statements'" /></template>
     <section v-else-if="page==='reports'" class="panel"><h2>Financial reports</h2><div class="action-row"><RouterLink class="secondary button-link" to="/statements">Financial statements</RouterLink><RouterLink class="secondary button-link" to="/cash-flow">Cash flow</RouterLink><RouterLink class="secondary button-link" to="/reports/ratios">Financial ratios</RouterLink><RouterLink class="secondary button-link" to="/trial-balance">Trial balance</RouterLink><RouterLink class="secondary button-link" to="/ledger">General ledger</RouterLink></div></section>
     <section v-else-if="rows.length" class="panel"><DataTable :rows="rows" :columns="columns"/></section>
