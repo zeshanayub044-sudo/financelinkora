@@ -16,6 +16,7 @@ import DimensionsView from "./DimensionsView.vue";
 import BudgetsView from "./BudgetsView.vue";
 import AccountsView from "./AccountsView.vue";
 import PartyView from "./PartyView.vue";
+import PaymentsView from "./PaymentsView.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
 import { formatMoney } from "../lib/utils";
@@ -212,6 +213,7 @@ onMounted(load);watch(()=>route.path,load);
     <template v-else-if="(page==='income'||page==='expenses') && org"><BusinessEntriesView :org-id="org.id" :currency="currency" :kind="page==='income'?'income':'expense'" /></template>
     <template v-else-if="page==='banking' && org"><BankingView :org-id="org.id" :currency="currency" :role="org.role" /></template>
     <template v-else-if="page==='payroll' && org"><PayrollView :org-id="org.id" :currency="currency" :role="org.role" :user-id="userId" /></template>
+    <template v-else-if="page==='payments' && org"><PaymentsView :org-id="org.id" :currency="currency" :role="org.role" :user-id="userId" /></template>
     <template v-else-if="page==='fixed-assets' && org"><FixedAssetsView :org-id="org.id" :currency="currency" :role="org.role" /></template>
     <template v-else-if="page==='settings' && org"><SettingsView :org-id="org.id" :role="org.role" :user-id="userId" :email="userEmail" /></template>
     <template v-else-if="(page==='projects'||page==='departments') && org"><DimensionsView :org-id="org.id" :currency="currency" :role="org.role" :kind="page==='projects'?'project':'department'" /></template>
