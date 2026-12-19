@@ -29,7 +29,7 @@ const route=useRoute(); const router=useRouter();
 const userEmail=ref(""); const userId=ref(""); const orgs=ref<Org[]>([]); const org=ref<Org|null>(null);
 const rows=ref<Row[]>([]); const accounts=ref<AccountOption[]>([]); const departments=ref<DimensionOption[]>([]); const projects=ref<DimensionOption[]>([]); const metrics=ref<Row|null>(null);
 const selectedEntry=ref<Row|null>(null); const selectedLines=ref<Row[]>([]);
-const loading=ref(true); const error=ref(""); const notice=ref(""); const creating=ref(false);
+const loading=ref(true); const error=ref(""); const notice=ref(""); const creating=ref(false); const editingJournal=ref(false);
 const orgName=ref(""); const ownerName=ref(""); const entryDate=ref(new Date().toISOString().slice(0,10));
 const entryDescription=ref(""); const debitAccount=ref(""); const creditAccount=ref(""); const amount=ref("");
 const page=computed(()=>route.path==="/journal-entries/new"?"journal-new":/^\/journal-entries\/[0-9a-f-]{36}$/i.test(route.path)?"journal-detail":route.path.split("/").filter(Boolean).pop()||"dashboard");
@@ -51,7 +51,7 @@ function fmt(value:unknown){return formatMoney(String(value??"0"),currency.value
 function today(){return new Date().toISOString().slice(0,10);}
 async function load(){
  if(!supabase){error.value=configurationError()||"Supabase is not configured.";loading.value=false;return;}
- loading.value=true;error.value="";rows.value=[];accounts.value=[];metrics.value=null;selectedEntry.value=null;selectedLines.value=[];
+ loading.value=true;error.value="";rows.value=[];accounts.value=[];metrics.value=null;selectedEntry.value=null;selectedLines.value=[];editingJournal.value=false;
  const auth=await supabase.auth.getUser();
  if(auth.error||!auth.data.user){await router.replace("/login");loading.value=false;return;}
  userEmail.value=auth.data.user.email||"";userId.value=auth.data.user.id;
@@ -190,10 +190,12 @@ onMounted(load);watch(()=>route.path,load);
        <button v-if="selectedEntry.status==='pending_approval'&&selectedEntry.created_by!==userId" class="primary" @click="workflowAction(selectedEntry.id,'approve_journal_entry')">Approve</button>
        <button v-if="selectedEntry.status==='pending_approval'&&selectedEntry.created_by!==userId" class="danger-button" @click="workflowAction(selectedEntry.id,'reject_journal_entry')">Reject</button>
        <button v-if="selectedEntry.status==='approved'" class="primary" @click="workflowAction(selectedEntry.id,'post_journal_entry')">Post to ledger</button>
+       <button v-if="selectedEntry.status==='draft'&&selectedEntry.created_by===userId" class="secondary" @click="editingJournal=true">Edit draft</button>
        <button v-if="selectedEntry.status==='posted'&&!selectedEntry.reverses_id" class="danger-button" @click="workflowAction(selectedEntry.id,'reverse_journal_entry')">Reverse entry</button>
       </div>
      </section>
      <ReceiptAttachmentsView :org-id="org.id" :entry-id="selectedEntry.id" :can-upload="['owner','administrator','accountant','finance_manager'].includes(org.role)" />
+     <JournalDraftForm v-if="editingJournal" :org-id="org.id" :currency="currency" :accounts="accounts" :departments="departments" :projects="projects" :entry-id="selectedEntry.id" :initial-entry="selectedEntry" :initial-lines="selectedLines" />
     </template>
     <template v-else-if="page==='approvals'">
      <section class="panel"><h2>Maker-checker workflow</h2><p class="muted">The database enforces separation of duties. A user cannot approve their own entry.</p>
