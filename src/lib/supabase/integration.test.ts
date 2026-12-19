@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 
 // Deliberately pin this read-only smoke test to the approved Linkora project.
 // It cannot accidentally authenticate against another Supabase organization.
-const targetUrl = "https://jztejhppiepczvqiebik.supabase.co";
+const targetUrl = "https://fisndfcdwkwnngbimvsb.supabase.co";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const email = process.env.SUPABASE_TEST_EMAIL;
