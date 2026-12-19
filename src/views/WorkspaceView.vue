@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import DataTable from "../components/DataTable.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
+import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
 type Org = {id:string;name:string;base_currency:string;role:string};
 type Row = Record<string, any>;
 const route=useRoute(); const router=useRouter();
@@ -82,6 +83,8 @@ async function createOrg(){
 async function createDraft(){
  if(!supabase||!org.value)return;error.value="";notice.value="";
  if(debitAccount.value===creditAccount.value){error.value="Choose two different accounts.";return;}
+ if(!isPositiveAmount(amount.value)){error.value="Enter a positive amount with no more than four decimal places.";return;}
+ if(!journalLinesBalance([{debit:amount.value,credit:"0"},{debit:"0",credit:amount.value}])){error.value="Journal lines must balance exactly.";return;}
  try{
   const r=await supabase.rpc("create_journal_entry_draft",{p_org:org.value.id,p_entry_date:entryDate.value,p_reference:null,p_description:entryDescription.value.trim(),p_currency:org.value.base_currency,p_exchange_rate:1,p_entry_kind:"general",p_lines:[{account_id:debitAccount.value,debit:amount.value,credit:0,memo:null},{account_id:creditAccount.value,debit:0,credit:amount.value,memo:null}]});
   if(r.error)throw r.error;notice.value="Journal draft created successfully.";entryDescription.value="";amount.value="";await router.push("/journal-entries");
