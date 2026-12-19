@@ -1,0 +1,238 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import TaxView from "./TaxView.vue";
+import JournalDraftForm from "../components/JournalDraftForm.vue";
+import DataTable from "../components/DataTable.vue";
+import FinancialDocumentsView from "../components/FinancialDocumentsView.vue";
+import ReportsView from "./ReportsView.vue";
+import BusinessEntriesView from "./BusinessEntriesView.vue";
+import BankingView from "./BankingView.vue";
+import PayrollView from "./PayrollView.vue";
+import FixedAssetsView from "./FixedAssetsView.vue";
+import SettingsView from "./SettingsView.vue";
+import ReceiptAttachmentsView from "../components/ReceiptAttachmentsView.vue";
+import DimensionsView from "./DimensionsView.vue";
+import BudgetsView from "./BudgetsView.vue";
+import AccountsView from "./AccountsView.vue";
+import PartyView from "./PartyView.vue";
+import PaymentsView from "./PaymentsView.vue";
+import PeriodsView from "./PeriodsView.vue";
+import { supabase, configurationError } from "../lib/vue-supabase";
+import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
+import { formatMoney } from "../lib/utils";
+type Org = {id:string;name:string;base_currency:string;role:string};
+type Row = Record<string, any>;
+type AccountOption = {id:string;code:string;name:string;type:string;normal_balance?:string;is_active?:boolean;reporting_class?:string};
+type DimensionOption = {id:string;code:string;name:string};
+const route=useRoute(); const router=useRouter();
+const userEmail=ref(""); const userId=ref(""); const orgs=ref<Org[]>([]); const org=ref<Org|null>(null);
+const rows=ref<Row[]>([]); const accounts=ref<AccountOption[]>([]); const departments=ref<DimensionOption[]>([]); const projects=ref<DimensionOption[]>([]); const metrics=ref<Row|null>(null);
+const selectedEntry=ref<Row|null>(null); const selectedLines=ref<Row[]>([]);
+const loading=ref(true); const error=ref(""); const notice=ref(""); const creating=ref(false); const editingJournal=ref(false);
+const orgName=ref(""); const ownerName=ref(""); const entryDate=ref(new Date().toISOString().slice(0,10));
+const entryDescription=ref(""); const debitAccount=ref(""); const creditAccount=ref(""); const amount=ref("");
+const page=computed(()=>route.path==="/journal-entries/new"?"journal-new":/^\/journal-entries\/[0-9a-f-]{36}$/i.test(route.path)?"journal-detail":route.path.split("/").filter(Boolean).pop()||"dashboard");
+const entryId=computed(()=>page.value==="journal-detail"?route.path.split("/").pop()||"": "");
+const titles:Record<string,string>={dashboard:"Overview",ratios:"Financial ratios",accounts:"Chart of accounts","journal-entries":"Journal entries","journal-new":"New journal entry","journal-detail":"Journal entry details",ledger:"General ledger","trial-balance":"Trial balance",periods:"Accounting periods",approvals:"Transaction approvals","audit-logs":"Audit log",banking:"Banking",budgets:"Budgets","cash-flow":"Cash flow",customers:"Customers",departments:"Departments",expenses:"Expenses","fixed-assets":"Fixed assets",income:"Income",invoices:"Invoices",bills:"Bills",payments:"Payments",payroll:"Payroll",projects:"Projects",reports:"Financial reports",settings:"Settings",statements:"Financial statements",suppliers:"Suppliers",tax:"Tax management"};
+const title=computed(()=>route.path.startsWith("/customers/")?"Customer details":route.path.startsWith("/suppliers/")?"Supplier details":titles[page.value]||"Finance workspace");
+const canCreateJournal=computed(()=>["owner","administrator","accountant","finance_manager"].includes(org.value?.role??""));
+const canReviewJournal=computed(()=>["owner","administrator","finance_manager","approver"].includes(org.value?.role??""));
+const canPostJournal=computed(()=>["owner","administrator","accountant","finance_manager"].includes(org.value?.role??""));
+const nav=[{group:"Workspace",links:[["Overview","/dashboard"],["Chart of accounts","/accounts"],["Journal entries","/journal-entries"],["General ledger","/ledger"],["Trial balance","/trial-balance"],["Accounting periods","/periods"],["Approvals","/approvals"],["Audit log","/audit-logs"]]},{group:"Modules",links:[["Income","/income"],["Expenses","/expenses"],["Banking","/banking"],["Customers","/customers"],["Suppliers","/suppliers"],["Invoices","/invoices"],["Bills","/bills"],["Payments","/payments"],["Budgets","/budgets"],["Cash flow","/cash-flow"],["Statements","/statements"],["Projects","/projects"],["Departments","/departments"],["Fixed assets","/fixed-assets"],["Tax","/tax"],["Payroll","/payroll"],["Reports","/reports"],["Settings","/settings"]]}];
+const visibleNav=computed(()=>{const role=org.value?.role??"";const restricted:Record<string,string[]>={"/settings":["owner","administrator"],"/payroll":["owner","administrator","finance_manager","accountant","approver","auditor"],"/audit-logs":["owner","administrator","auditor"],"/approvals":["owner","administrator","finance_manager","accountant","approver"],"/accounts":["owner","administrator","accountant","finance_manager"],"/budgets":["owner","administrator","accountant","finance_manager","approver","auditor"],"/banking":["owner","administrator","accountant","finance_manager","auditor","viewer"]};return nav.map(group=>({...group,links:group.links.filter(link=>!restricted[link[1]]||restricted[link[1]].includes(role))})).filter(group=>group.links.length>0);});
+const columns=computed(()=>{
+ if(page.value==="accounts")return [["code","Code"],["name","Account"],["type","Type"],["normal_balance","Normal balance"],["is_active","Active"]];
+ if(page.value==="journal-entries"||page.value==="approvals")return [["entry_no","Entry"],["entry_date","Date"],["description","Description"],["status","Status"]];
+ if(page.value==="ledger")return [["entry_date","Date"],["entry_no","Entry"],["code","Code"],["account_name","Account"],["description","Description"],["debit","Debit"],["credit","Credit"],["running_balance","Balance"]];
+ if(page.value==="trial-balance")return [["code","Code"],["name","Account"],["type","Type"],["debit","Debit"],["credit","Credit"]];
+ if(page.value==="periods")return [["start_date","Start"],["end_date","End"],["is_closed","Closed"]];
+ if(page.value==="audit-logs")return [["at","Date"],["action","Action"],["entity_type","Record type"],["entity_id","Record ID"]];
+ return rows.value.length?Object.keys(rows.value[0]).slice(0,6).map(k=>[k,k.replaceAll("_"," ")]):[];
+});
+const currency=computed(()=>org.value?.base_currency||"PKR");
+function fmt(value:unknown){return formatMoney(String(value??"0"),currency.value);}
+function today(){return new Date().toISOString().slice(0,10);}
+async function load(){
+ if(!supabase){error.value=configurationError()||"Supabase is not configured.";loading.value=false;return;}
+ loading.value=true;error.value="";rows.value=[];accounts.value=[];metrics.value=null;selectedEntry.value=null;selectedLines.value=[];editingJournal.value=false;
+ const auth=await supabase.auth.getUser();
+ if(auth.error||!auth.data.user){await router.replace("/login");loading.value=false;return;}
+ userEmail.value=auth.data.user.email||"";userId.value=auth.data.user.id;
+ const membership=await supabase.from("organization_members").select("org_id,role,organizations(id,name,base_currency)").eq("user_id",userId.value);
+ if(membership.error){error.value=membership.error.message;loading.value=false;return;}
+ orgs.value=(membership.data||[]).flatMap((m:any)=>m.organizations?[{...m.organizations,role:m.role}]:[]);
+ if(!orgs.value.length){loading.value=false;return;}
+ const saved=localStorage.getItem("linkora_org");
+ org.value=orgs.value.find(o=>o.id===saved)||orgs.value[0];localStorage.setItem("linkora_org",org.value.id);
+ const orgId=org.value.id;
+ try{
+  if(page.value==="dashboard"){
+   const results=await Promise.all([supabase.rpc("financial_summary_exact",{p_org:orgId,p_from:"0001-01-01",p_to:today(),p_as_of:today()}),supabase.from("journal_entries").select("id,entry_no,entry_date,description,status").eq("org_id",orgId).order("created_at",{ascending:false}).limit(8)]);
+   if(results[0].error)throw results[0].error;if(results[1].error)throw results[1].error;
+   metrics.value=results[0].data?.[0]||null;rows.value=results[1].data||[];
+  }else if(page.value==="accounts"||page.value==="journal-new"){
+   const r=await supabase.from("accounts").select("id,code,name,type,normal_balance,is_active,reporting_class").eq("org_id",orgId).order("code");
+   if(r.error)throw r.error;accounts.value=(r.data||[]) as AccountOption[];rows.value=accounts.value;
+   if(page.value==="journal-new"){const [d,p]=await Promise.all([supabase.from("departments").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code"),supabase.from("projects").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code")]);if(d.error)throw d.error;if(p.error)throw p.error;departments.value=(d.data||[]) as DimensionOption[];projects.value=(p.data||[]) as DimensionOption[];}
+  }else if(page.value==="journal-detail"){
+   const [entryResult,lineResult,accountResult,departmentResult,projectResult]=await Promise.all([
+    supabase.from("journal_entries").select("id,org_id,entry_no,entry_date,reference,description,currency,exchange_rate,entry_kind,status,created_by,approved_by,created_at,submitted_at,posted_at,rejection_reason,reversal_reason,reverses_id").eq("org_id",orgId).eq("id",entryId.value).single(),
+    supabase.rpc("journal_entry_lines_with_dimensions_exact",{p_entry:entryId.value}),
+    supabase.from("accounts").select("id,code,name,type").eq("org_id",orgId),
+    supabase.from("departments").select("id,code,name").eq("org_id",orgId),
+    supabase.from("projects").select("id,code,name").eq("org_id",orgId)
+   ]);
+   if(entryResult.error)throw entryResult.error;
+   if(lineResult.error)throw lineResult.error;
+   if(accountResult.error)throw accountResult.error;
+   if(departmentResult.error)throw departmentResult.error;
+   if(projectResult.error)throw projectResult.error;
+   selectedEntry.value=entryResult.data;
+   const accountMap=new Map((accountResult.data||[]).map((a:any)=>[a.id,a]));
+   const departmentMap=new Map((departmentResult.data||[]).map((d:any)=>[d.id,d]));
+   const projectMap=new Map((projectResult.data||[]).map((p:any)=>[p.id,p]));
+   selectedLines.value=(lineResult.data||[]).map((l:any)=>({...l,account:accountMap.get(l.account_id)||null,department:departmentMap.get(l.department_id)||null,project:projectMap.get(l.project_id)||null}));
+  }else if(page.value==="journal-entries"||page.value==="approvals"){
+   let q=supabase.from("journal_entries").select("id,entry_no,entry_date,description,status,created_by,approved_by").eq("org_id",orgId).order("created_at",{ascending:false}).limit(200);
+   if(page.value==="approvals")q=q.in("status",["draft","submitted","pending_approval","approved"]);
+   const r=await q;if(r.error)throw r.error;rows.value=r.data||[];
+  }else if(page.value==="ledger"){
+   const r=await supabase.from("ledger_exact").select("account_id,code,account_name,entry_no,entry_date,description,memo,debit,credit,running_balance").eq("org_id",orgId).order("entry_date",{ascending:false}).limit(500);
+   if(r.error)throw r.error;rows.value=r.data||[];
+  }else if(page.value==="trial-balance"){
+   const r=await supabase.rpc("trial_balance_as_of_exact",{p_org:orgId,p_as_of:today()});if(r.error)throw r.error;rows.value=r.data||[];
+  }else if(page.value==="periods"){
+   const r=await supabase.from("accounting_periods").select("id,start_date,end_date,is_closed").eq("org_id",orgId).order("start_date",{ascending:false});if(r.error)throw r.error;rows.value=r.data||[];
+  }else if(page.value==="audit-logs"){
+   const r=await supabase.from("audit_logs").select("id,at,action,entity_type,entity_id").eq("org_id",orgId).order("at",{ascending:false}).limit(200);if(r.error)throw r.error;rows.value=r.data||[];
+  }else if(page.value==="invoices"||page.value==="bills"||page.value==="suppliers"||page.value==="customers"||page.value==="payments"){
+   const table=page.value==="invoices"||page.value==="bills"?"financial_documents":page.value==="payments"?"financial_document_payments":"financial_parties";
+   let q=supabase.from(table).select("*").eq("org_id",orgId).order("created_at",{ascending:false}).limit(100);
+   if(page.value==="invoices"||page.value==="bills")q=q.eq("document_type",page.value==="invoices"?"invoice":"bill");if(page.value==="suppliers")q=q.eq("party_type","supplier");if(page.value==="customers")q=q.eq("party_type","customer");
+   const r=await q;if(r.error)throw r.error;rows.value=r.data||[];
+  }else if(page.value==="budgets"){
+   const r=await supabase.from("budgets").select("id,name,start_date,end_date,status,created_at").eq("org_id",orgId).order("created_at",{ascending:false});if(r.error)throw r.error;rows.value=r.data||[];
+  }else if(page.value==="projects"||page.value==="departments"){
+   const r=await supabase.from(page.value).select("*").eq("org_id",orgId).order("code");if(r.error)throw r.error;rows.value=r.data||[];
+  }else if(route.path.startsWith("/customers/")||route.path.startsWith("/suppliers/")||["tax","reports","statements","cash-flow","ratios","income","expenses","banking","payroll","fixed-assets","settings","projects","departments","budgets"].includes(page.value)){}else{notice.value="This module is being ported from the legacy interface. No sample financial data is displayed.";}
+ }catch(e){error.value=e instanceof Error?e.message:"Unable to load this workspace.";}
+ finally{loading.value=false;}
+}
+async function createOrg(){
+ if(!supabase||!orgName.value.trim()||!ownerName.value.trim())return;creating.value=true;error.value="";
+ try{const r=await supabase.rpc("create_organization",{p_name:orgName.value.trim(),p_legal:null,p_country:null,p_city:null,p_base_currency:"PKR",p_fy_start_month:1,p_method:"accrual",p_owner_name:ownerName.value.trim()});if(r.error)throw r.error;localStorage.setItem("linkora_org",r.data);await load();}
+ catch(e){error.value=e instanceof Error?e.message:"Organization setup failed.";}finally{creating.value=false;}
+}
+async function createDraft(){
+ if(!supabase||!org.value)return;error.value="";notice.value="";
+ if(debitAccount.value===creditAccount.value){error.value="Choose two different accounts.";return;}
+ if(!isPositiveAmount(amount.value)){error.value="Enter a positive amount with no more than four decimal places.";return;}
+ if(!journalLinesBalance([{debit:amount.value,credit:"0"},{debit:"0",credit:amount.value}])){error.value="Journal lines must balance exactly.";return;}
+ try{
+  const r=await supabase.rpc("create_journal_entry_draft",{p_org:org.value.id,p_entry_date:entryDate.value,p_reference:null,p_description:entryDescription.value.trim(),p_currency:org.value.base_currency,p_exchange_rate:1,p_entry_kind:"general",p_lines:[{account_id:debitAccount.value,debit:amount.value,credit:0,memo:null},{account_id:creditAccount.value,debit:0,credit:amount.value,memo:null}]});
+  if(r.error)throw r.error;notice.value="Journal draft created successfully.";entryDescription.value="";amount.value="";await router.push("/journal-entries");
+ }catch(e){error.value=e instanceof Error?e.message:"Could not create journal draft.";}
+}
+async function workflowAction(id:string,action:string){
+ if(!supabase)return;error.value="";
+ const args:any={p_entry:id};
+ if(action==="reject_journal_entry"){args.p_reason=window.prompt("Enter a reason for rejection:")||"";if(!args.p_reason.trim())return;}
+ if(action==="reverse_journal_entry"){args.p_date=window.prompt("Reversal date (YYYY-MM-DD):",today())||"";if(!/^\d{4}-\d{2}-\d{2}$/.test(args.p_date))return;args.p_reason=window.prompt("Reason for reversal:")||"";if(!args.p_reason.trim())return;}
+ try{const r=await supabase.rpc(action,args);if(r.error)throw r.error;notice.value="Workflow action completed.";await load();}
+ catch(e){error.value=e instanceof Error?e.message:"Workflow action failed.";}
+}
+async function signOut(){if(!supabase)return;await supabase.auth.signOut();localStorage.removeItem("linkora_org");await router.replace("/login");}
+async function switchOrg(id:string){localStorage.setItem("linkora_org",id);await load();}
+onMounted(load);watch(()=>route.path,load);
+</script>
+
+<template>
+ <div v-if="!supabase" class="config-screen"><section class="auth-card"><div class="brand-mark">L</div><h1>Connect Linkora Finance</h1><p class="muted">{{ configurationError() }}</p></section></div>
+ <div v-else class="app-shell">
+  <aside class="sidebar">
+   <div class="sidebar-brand"><div class="brand-mark small-mark">L</div><div><strong>LINKORA</strong><small>FINANCE</small></div></div>
+   <div v-if="orgs.length" class="org-select"><label>ORGANIZATION</label><select :value="org?.id" @change="switchOrg(($event.target as HTMLSelectElement).value)"><option v-for="o in orgs" :key="o.id" :value="o.id">{{o.name}}</option></select></div>
+   <nav v-for="group in visibleNav" :key="group.group" class="nav-group"><p>{{group.group}}</p><RouterLink v-for="link in group.links" :key="link[1]" :to="link[1]" :class="{active:route.path===link[1]}">{{link[0]}}</RouterLink></nav>
+   <div class="sidebar-bottom"><span class="user-email">{{userEmail}}</span><button class="nav-button" @click="signOut">Sign out</button></div>
+  </aside>
+  <main class="main-area">
+   <header class="topbar"><div><span class="muted small">Workspace / </span><strong>{{title}}</strong></div><span class="user-chip">{{userEmail}}</span></header>
+   <div class="content">
+    <div class="page-heading"><div><p class="eyebrow">{{org?.name||"WORKSPACE SETUP"}}</p><h1>{{title}}</h1><p class="muted">Accounting and financial operations workspace.</p></div><RouterLink v-if="page==='journal-entries'&&canCreateJournal" class="primary button-link" to="/journal-entries/new">New journal entry</RouterLink></div>
+    <div v-if="error" class="alert error" role="alert">{{error}}</div><div v-if="notice" class="alert info">{{notice}}</div>
+    <section v-if="loading" class="panel">Loading secure workspace…</section>
+    <section v-else-if="!org" class="panel setup-panel"><h2>Create your organization</h2><p class="muted">The secured database function creates the organization, owner membership and starter chart of accounts.</p><form class="form-grid" @submit.prevent="createOrg"><label>Organization name<input v-model="orgName" required /></label><label>Your name<input v-model="ownerName" required /></label><button class="primary" :disabled="creating">{{creating?"Creating…":"Create organization"}}</button></form></section>
+    <template v-else-if="page==='dashboard'">
+     <div class="metric-grid"><article class="metric"><span>Total income</span><strong>{{fmt(metrics?.income)}}</strong></article><article class="metric"><span>Total expenses</span><strong>{{fmt(metrics?.expenses)}}</strong></article><article class="metric"><span>Net result</span><strong>{{fmt(metrics?.profit)}}</strong></article><article class="metric"><span>Cash balance</span><strong>{{fmt(metrics?.cash_balance)}}</strong></article></div>
+     <section class="panel"><div class="panel-heading"><h2>Recent journal entries</h2><RouterLink to="/journal-entries">View all</RouterLink></div><DataTable v-if="rows.length" :rows="rows" :columns="[['entry_no','Entry'],['entry_date','Date'],['description','Description'],['status','Status']]"/><p v-else class="empty">No journal entries yet. Create an entry to begin recording activity.</p></section>
+    </template>
+    <template v-else-if="page==='journal-new'&&canCreateJournal"><JournalDraftForm :org-id="org.id" :currency="currency" :accounts="accounts" :departments="departments" :projects="projects" /></template>
+    <section v-else-if="page==='journal-new'" class="panel"><h2>Journal creation restricted</h2><p class="muted">Your organization role does not allow creating journal entries.</p></section>
+    <template v-else-if="page==='journal-detail' && selectedEntry">
+     <section class="panel">
+      <div class="panel-heading"><div><h2>{{selectedEntry.entry_no||'Journal draft'}}</h2><p class="muted">{{selectedEntry.entry_date}} · {{selectedEntry.status}}</p></div><RouterLink class="secondary button-link" to="/journal-entries">Back to entries</RouterLink></div>
+      <div class="detail-grid">
+       <div><span>Description</span><strong>{{selectedEntry.description}}</strong></div>
+       <div><span>Reference</span><strong>{{selectedEntry.reference||'—'}}</strong></div>
+       <div><span>Entry type</span><strong>{{selectedEntry.entry_kind}}</strong></div>
+       <div><span>Currency / rate</span><strong>{{selectedEntry.currency}} · {{selectedEntry.exchange_rate}}</strong></div>
+       <div><span>Created</span><strong>{{new Date(selectedEntry.created_at).toLocaleString()}}</strong></div>
+       <div><span>Posted</span><strong>{{selectedEntry.posted_at?new Date(selectedEntry.posted_at).toLocaleString():'—'}}</strong></div>
+      </div>
+      <div v-if="selectedEntry.rejection_reason" class="alert error">Rejection reason: {{selectedEntry.rejection_reason}}</div>
+      <div v-if="selectedEntry.reversal_reason" class="alert info">Reversal reason: {{selectedEntry.reversal_reason}}</div>
+     </section>
+     <section class="panel">
+      <h2>Journal lines</h2>
+      <div class="table-wrap"><table><thead><tr><th>Account</th><th>Memo</th><th>Department</th><th>Project</th><th>Debit</th><th>Credit</th></tr></thead>
+       <tbody><tr v-for="line in selectedLines" :key="line.id"><td>{{line.account?.code||'—'}} · {{line.account?.name||line.account_id}}</td><td>{{line.memo||'—'}}</td><td>{{line.department?.code||'—'}}</td><td>{{line.project?.code||'—'}}</td><td>{{fmt(line.debit)}}</td><td>{{fmt(line.credit)}}</td></tr></tbody>
+      </table></div>
+      <p v-if="!selectedLines.length" class="empty">No journal lines found.</p>
+      <div class="action-row" style="margin-top:18px">
+       <button v-if="selectedEntry.status==='draft'&&selectedEntry.created_by===userId&&canCreateJournal" class="primary" @click="workflowAction(selectedEntry.id,'submit_journal_entry')">Submit for review</button>
+       <button v-if="selectedEntry.status==='submitted'&&canReviewJournal&&selectedEntry.created_by!==userId" class="secondary" @click="workflowAction(selectedEntry.id,'queue_journal_entry')">Queue for approval</button>
+       <button v-if="selectedEntry.status==='pending_approval'&&selectedEntry.created_by!==userId&&canReviewJournal" class="primary" @click="workflowAction(selectedEntry.id,'approve_journal_entry')">Approve</button>
+       <button v-if="selectedEntry.status==='pending_approval'&&selectedEntry.created_by!==userId&&canReviewJournal" class="danger-button" @click="workflowAction(selectedEntry.id,'reject_journal_entry')">Reject</button>
+       <button v-if="selectedEntry.status==='approved'&&canPostJournal" class="primary" @click="workflowAction(selectedEntry.id,'post_journal_entry')">Post to ledger</button>
+       <button v-if="selectedEntry.status==='draft'&&selectedEntry.created_by===userId&&canCreateJournal" class="secondary" @click="editingJournal=true">Edit draft</button>
+       <button v-if="selectedEntry.status==='posted'&&!selectedEntry.reverses_id&&canPostJournal" class="danger-button" @click="workflowAction(selectedEntry.id,'reverse_journal_entry')">Reverse entry</button>
+      </div>
+     </section>
+     <ReceiptAttachmentsView v-if="['income','expense'].includes(selectedEntry.entry_kind)" :org-id="org.id" :entry-id="selectedEntry.id" :can-upload="['owner','administrator','accountant','finance_manager'].includes(org.role)" />
+     <JournalDraftForm v-if="editingJournal" :org-id="org.id" :currency="currency" :accounts="accounts" :departments="departments" :projects="projects" :entry-id="selectedEntry.id" :initial-entry="selectedEntry" :initial-lines="selectedLines" />
+    </template>
+    <template v-else-if="page==='approvals'">
+     <section class="panel"><h2>Maker-checker workflow</h2><p class="muted">The database enforces separation of duties. A user cannot approve their own entry.</p>
+      <div v-for="r in rows" :key="r.id" class="workflow-row"><div><strong>{{r.entry_no||"Draft"}} · {{r.description}}</strong><p class="muted small">{{r.entry_date}} · {{r.status}}</p></div><div class="action-row">
+       <button v-if="r.status==='draft'&&r.created_by===userId&&canCreateJournal" class="secondary" @click="workflowAction(r.id,'submit_journal_entry')">Submit</button>
+       <button v-if="r.status==='submitted'&&canReviewJournal&&r.created_by!==userId" class="secondary" @click="workflowAction(r.id,'queue_journal_entry')">Queue</button>
+       <button v-if="r.status==='pending_approval'&&r.created_by!==userId&&canReviewJournal" class="secondary" @click="workflowAction(r.id,'approve_journal_entry')">Approve</button>
+       <button v-if="r.status==='pending_approval'&&r.created_by!==userId&&canReviewJournal" class="danger-button" @click="workflowAction(r.id,'reject_journal_entry')">Reject</button>
+       <button v-if="r.status==='approved'&&canPostJournal" class="primary" @click="workflowAction(r.id,'post_journal_entry')">Post</button>
+      </div></div><p v-if="!rows.length" class="empty">No items awaiting review.</p>
+     </section>
+    </template>
+    <template v-else-if="(page==='invoices'||page==='bills') && org"><FinancialDocumentsView :org-id="org.id" :currency="currency" :document-type="page==='invoices'?'invoice':'bill'" :role="org.role" /></template>
+    <template v-else-if="page==='accounts' && org"><AccountsView :org-id="org.id" :role="org.role" /></template>
+    <template v-else-if="(page==='customers'||route.path.startsWith('/customers/')) && org"><PartyView :org-id="org.id" :currency="currency" :role="org.role" party-type="customer" :party-id="route.path.split('/').length>2?route.path.split('/').pop():undefined" /></template>
+    <template v-else-if="(page==='suppliers'||route.path.startsWith('/suppliers/')) && org"><PartyView :org-id="org.id" :currency="currency" :role="org.role" party-type="supplier" :party-id="route.path.split('/').length>2?route.path.split('/').pop():undefined" /></template>
+    <template v-else-if="page==='tax' && org"><TaxView :org-id="org.id" :currency="currency" :role="org.role" /></template>
+    <template v-else-if="(page==='income'||page==='expenses') && org"><BusinessEntriesView :org-id="org.id" :currency="currency" :kind="page==='income'?'income':'expense'" :role="org.role" /></template>
+    <template v-else-if="page==='banking' && org"><BankingView :org-id="org.id" :currency="currency" :role="org.role" /></template>
+    <template v-else-if="page==='payroll' && org"><PayrollView :org-id="org.id" :currency="currency" :role="org.role" :user-id="userId" /></template>
+    <template v-else-if="page==='payments' && org"><PaymentsView :org-id="org.id" :currency="currency" :role="org.role" :user-id="userId" /></template>
+    <template v-else-if="page==='periods' && org"><PeriodsView :org-id="org.id" :role="org.role" /></template>
+    <template v-else-if="page==='fixed-assets' && org"><FixedAssetsView :org-id="org.id" :currency="currency" :role="org.role" /></template>
+    <template v-else-if="page==='settings' && org"><SettingsView :org-id="org.id" :role="org.role" :user-id="userId" :email="userEmail" /></template>
+    <template v-else-if="(page==='projects'||page==='departments') && org"><DimensionsView :org-id="org.id" :currency="currency" :role="org.role" :kind="page==='projects'?'project':'department'" /></template>
+    <template v-else-if="page==='budgets' && org"><BudgetsView :org-id="org.id" :currency="currency" :role="org.role" :user-id="userId" /></template>
+    <template v-else-if="(page==='statements'||page==='cash-flow'||page==='ratios') && org"><ReportsView :org-id="org.id" :currency="currency" :mode="page==='cash-flow'?'cash-flow':page==='ratios'?'ratios':'statements'" /></template>
+    <section v-else-if="page==='reports'" class="panel"><h2>Financial reports</h2><div class="action-row"><RouterLink class="secondary button-link" to="/statements">Financial statements</RouterLink><RouterLink class="secondary button-link" to="/cash-flow">Cash flow</RouterLink><RouterLink class="secondary button-link" to="/reports/ratios">Financial ratios</RouterLink><RouterLink class="secondary button-link" to="/trial-balance">Trial balance</RouterLink><RouterLink class="secondary button-link" to="/ledger">General ledger</RouterLink></div></section>
+    <section v-else-if="rows.length" class="panel"><DataTable :rows="rows" :columns="columns"/></section>
+    <section v-else-if="['journal-entries','accounts','ledger','trial-balance','periods','audit-logs'].includes(page)" class="panel"><p class="empty">No records found for this organization.</p></section>
+    <section v-else class="panel"><h2>{{title}} is being migrated</h2><p class="muted">{{notice||"This module will be enabled after its Vue workflows and data validation are ported. Existing Supabase records and RLS rules are not changed."}}</p></section>
+   </div>
+  </main>
+ </div>
+</template>

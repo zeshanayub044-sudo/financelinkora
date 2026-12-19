@@ -1,0 +1,9 @@
+{
+ "compilerOptions":{
+  "target":"ES2022","useDefineForClassFields":true,"module":"ESNext","lib":["ES2022","DOM","DOM.Iterable"],
+  "skipLibCheck":true,"moduleResolution":"Bundler","allowImportingTsExtensions":true,"resolveJsonModule":true,
+  "isolatedModules":true,"verbatimModuleSyntax":true,"moduleDetection":"force","noEmit":true,"strict":true,
+  "jsx":"preserve","types":["vite/client"]
+ },
+ "include":["src/main.ts","src/router.ts","src/App.vue","src/views/**/*.vue","src/views/ReportsView.vue","src/components/**/*.vue","src/lib/bank-statement-csv.ts","src/lib/vue-supabase.ts","src/lib/vue-accounting.ts","src/vite-env.d.ts"]
+}
