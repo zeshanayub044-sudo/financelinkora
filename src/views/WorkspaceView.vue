@@ -120,7 +120,7 @@ async function workflowAction(id:string,action:string){
  if(!supabase)return;error.value="";
  const args:any={p_entry:id};
  if(action==="reject_journal_entry"){args.p_reason=window.prompt("Enter a reason for rejection:")||"";if(!args.p_reason.trim())return;}
- if(action==="reverse_journal_entry"){args.p_date=window.prompt("Reversal date (YYYY-MM-DD):",today())||"";if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(args.p_date))return;args.p_reason=window.prompt("Reason for reversal:")||"";if(!args.p_reason.trim())return;}
+ if(action==="reverse_journal_entry"){args.p_date=window.prompt("Reversal date (YYYY-MM-DD):",today())||"";if(!/^\d{4}-\d{2}-\d{2}$/.test(args.p_date))return;args.p_reason=window.prompt("Reason for reversal:")||"";if(!args.p_reason.trim())return;}
  try{const r=await supabase.rpc(action,args);if(r.error)throw r.error;notice.value="Workflow action completed.";await load();}
  catch(e){error.value=e instanceof Error?e.message:"Workflow action failed.";}
 }
