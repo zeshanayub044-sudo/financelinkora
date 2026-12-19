@@ -5,7 +5,8 @@ import { supabase, configurationError } from "../lib/vue-supabase";
 const route = useRoute(); const router = useRouter();
 const email = ref(""); const password = ref(""); const busy = ref(false); const message = ref(""); const error = ref("");
 const mode = computed(() => String(route.path).replace("/", ""));
-const title = computed(() => ({login:"Welcome back",signup:"Create your account","forgot-password":"Reset your password","reset-password":"Choose a new password"}[mode.value] || "Welcome back"));
+const titles: Record<string,string> = { login:"Welcome back", signup:"Create your account", "forgot-password":"Reset your password", "reset-password":"Choose a new password" };
+const title = computed(() => titles[mode.value] || "Welcome back");
 async function submit() {
  if (!supabase) { error.value = configurationError() || "Supabase is unavailable."; return; }
  busy.value = true; error.value = ""; message.value = "";
