@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import TaxView from "./TaxView.vue";
 import DataTable from "../components/DataTable.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
@@ -149,4 +150,5 @@ onMounted(load);watch(()=>route.path,load);
    </div>
   </main>
  </div>
-</template>
+</template>    <template v-else-if="page==='tax' && org"><TaxView :org-id="org.id" :currency="currency" /></template>
+
