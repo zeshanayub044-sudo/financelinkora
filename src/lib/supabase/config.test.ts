@@ -10,7 +10,7 @@ describe("Supabase project guard",()=>{
  it("accepts only the approved hosted Linkora project",()=>{
   expect(isAllowedSupabaseUrl(LINKORA_SUPABASE_URL)).toBe(true);
   expect(isAllowedSupabaseUrl("https://unrelated-project.supabase.co")).toBe(false);
-  expect(isAllowedSupabaseUrl("https://jztejhppiepczvqiebik.supabase.co.attacker.invalid")).toBe(false);
+  expect(isAllowedSupabaseUrl("https://fisndfcdwkwnngbimvsb.supabase.co.attacker.invalid")).toBe(false);
  });
  it("allows the local Supabase API but rejects non-local HTTP endpoints",()=>{
   expect(isAllowedSupabaseUrl("http://127.0.0.1:54321")).toBe(true);
