@@ -7,6 +7,7 @@ import DataTable from "../components/DataTable.vue";
 import FinancialDocumentsView from "../components/FinancialDocumentsView.vue";
 import ReportsView from "./ReportsView.vue";
 import BusinessEntriesView from "./BusinessEntriesView.vue";
+import BankingView from "./BankingView.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
 import { formatMoney } from "../lib/utils";
@@ -100,7 +101,7 @@ async function load(){
    const r=await supabase.from("budgets").select("id,name,start_date,end_date,status,created_at").eq("org_id",orgId).order("created_at",{ascending:false});if(r.error)throw r.error;rows.value=r.data||[];
   }else if(page.value==="projects"||page.value==="departments"){
    const r=await supabase.from(page.value).select("*").eq("org_id",orgId).order("code");if(r.error)throw r.error;rows.value=r.data||[];
-  }else{notice.value="This module is being ported from the legacy interface. No sample financial data is displayed.";}
+  }else if(["tax","reports","statements","cash-flow","ratios","income","expenses","banking"].includes(page.value)){}else{notice.value="This module is being ported from the legacy interface. No sample financial data is displayed.";}
  }catch(e){error.value=e instanceof Error?e.message:"Unable to load this workspace.";}
  finally{loading.value=false;}
 }
@@ -197,6 +198,7 @@ onMounted(load);watch(()=>route.path,load);
     <template v-else-if="(page==='invoices'||page==='bills') && org"><FinancialDocumentsView :org-id="org.id" :currency="currency" :document-type="page==='invoices'?'invoice':'bill'" /></template>
     <template v-else-if="page==='tax' && org"><TaxView :org-id="org.id" :currency="currency" /></template>
     <template v-else-if="(page==='income'||page==='expenses') && org"><BusinessEntriesView :org-id="org.id" :currency="currency" :kind="page==='income'?'income':'expense'" /></template>
+    <template v-else-if="page==='banking' && org"><BankingView :org-id="org.id" :currency="currency" :role="org.role" /></template>
     <template v-else-if="(page==='statements'||page==='cash-flow'||page==='ratios') && org"><ReportsView :org-id="org.id" :currency="currency" :mode="page==='cash-flow'?'cash-flow':page==='ratios'?'ratios':'statements'" /></template>
     <section v-else-if="page==='reports'" class="panel"><h2>Financial reports</h2><div class="action-row"><RouterLink class="secondary button-link" to="/statements">Financial statements</RouterLink><RouterLink class="secondary button-link" to="/cash-flow">Cash flow</RouterLink><RouterLink class="secondary button-link" to="/reports/ratios">Financial ratios</RouterLink><RouterLink class="secondary button-link" to="/trial-balance">Trial balance</RouterLink><RouterLink class="secondary button-link" to="/ledger">General ledger</RouterLink></div></section>
     <section v-else-if="rows.length" class="panel"><DataTable :rows="rows" :columns="columns"/></section>
