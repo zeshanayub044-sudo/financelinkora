@@ -34,7 +34,9 @@ alter table public.journal_lines
   add column if not exists base_debit numeric(20,4) generated always as (round(debit * exchange_rate, 4)) stored,
   add column if not exists base_credit numeric(20,4) generated always as (round(credit * exchange_rate, 4)) stored;
 
+alter table public.accounts drop constraint if exists accounts_org_id_id_key;
 alter table public.accounts add constraint accounts_org_id_id_key unique (org_id,id);
+alter table public.journal_entries drop constraint if exists journal_entries_org_id_id_key;
 alter table public.journal_entries add constraint journal_entries_org_id_id_key unique (org_id,id);
 alter table public.journal_entries
   drop constraint if exists journal_entries_reverses_id_fkey,
