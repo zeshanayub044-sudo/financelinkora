@@ -36,6 +36,9 @@ const page=computed(()=>route.path==="/journal-entries/new"?"journal-new":/^\/jo
 const entryId=computed(()=>page.value==="journal-detail"?route.path.split("/").pop()||"": "");
 const titles:Record<string,string>={dashboard:"Overview",ratios:"Financial ratios",accounts:"Chart of accounts","journal-entries":"Journal entries","journal-new":"New journal entry","journal-detail":"Journal entry details",ledger:"General ledger","trial-balance":"Trial balance",periods:"Accounting periods",approvals:"Transaction approvals","audit-logs":"Audit log",banking:"Banking",budgets:"Budgets","cash-flow":"Cash flow",customers:"Customers",departments:"Departments",expenses:"Expenses","fixed-assets":"Fixed assets",income:"Income",invoices:"Invoices",bills:"Bills",payments:"Payments",payroll:"Payroll",projects:"Projects",reports:"Financial reports",settings:"Settings",statements:"Financial statements",suppliers:"Suppliers",tax:"Tax management"};
 const title=computed(()=>route.path.startsWith("/customers/")?"Customer details":route.path.startsWith("/suppliers/")?"Supplier details":titles[page.value]||"Finance workspace");
+const canCreateJournal=computed(()=>["owner","administrator","accountant","finance_manager"].includes(org.value?.role??""));
+const canReviewJournal=computed(()=>["owner","administrator","finance_manager","approver"].includes(org.value?.role??""));
+const canPostJournal=computed(()=>["owner","administrator","accountant","finance_manager"].includes(org.value?.role??""));
 const nav=[{group:"Workspace",links:[["Overview","/dashboard"],["Chart of accounts","/accounts"],["Journal entries","/journal-entries"],["General ledger","/ledger"],["Trial balance","/trial-balance"],["Accounting periods","/periods"],["Approvals","/approvals"],["Audit log","/audit-logs"]]},{group:"Modules",links:[["Income","/income"],["Expenses","/expenses"],["Banking","/banking"],["Customers","/customers"],["Suppliers","/suppliers"],["Invoices","/invoices"],["Bills","/bills"],["Payments","/payments"],["Budgets","/budgets"],["Cash flow","/cash-flow"],["Statements","/statements"],["Projects","/projects"],["Departments","/departments"],["Fixed assets","/fixed-assets"],["Tax","/tax"],["Payroll","/payroll"],["Reports","/reports"],["Settings","/settings"]]}];
 const visibleNav=computed(()=>{const role=org.value?.role??"";const restricted:Record<string,string[]>={"/settings":["owner","administrator"],"/payroll":["owner","administrator","finance_manager","accountant","approver","auditor"],"/audit-logs":["owner","administrator","auditor"],"/approvals":["owner","administrator","finance_manager","accountant","approver"],"/accounts":["owner","administrator","accountant","finance_manager"],"/budgets":["owner","administrator","accountant","finance_manager","approver","auditor"],"/banking":["owner","administrator","accountant","finance_manager","auditor","viewer"]};return nav.map(group=>({...group,links:group.links.filter(link=>!restricted[link[1]]||restricted[link[1]].includes(role))})).filter(group=>group.links.length>0);});
 const columns=computed(()=>{
@@ -156,7 +159,7 @@ onMounted(load);watch(()=>route.path,load);
   <main class="main-area">
    <header class="topbar"><div><span class="muted small">Workspace / </span><strong>{{title}}</strong></div><span class="user-chip">{{userEmail}}</span></header>
    <div class="content">
-    <div class="page-heading"><div><p class="eyebrow">{{org?.name||"WORKSPACE SETUP"}}</p><h1>{{title}}</h1><p class="muted">Accounting and financial operations workspace.</p></div><RouterLink v-if="page==='journal-entries'" class="primary button-link" to="/journal-entries/new">New journal entry</RouterLink></div>
+    <div class="page-heading"><div><p class="eyebrow">{{org?.name||"WORKSPACE SETUP"}}</p><h1>{{title}}</h1><p class="muted">Accounting and financial operations workspace.</p></div><RouterLink v-if="page==='journal-entries'&&canCreateJournal" class="primary button-link" to="/journal-entries/new">New journal entry</RouterLink></div>
     <div v-if="error" class="alert error" role="alert">{{error}}</div><div v-if="notice" class="alert info">{{notice}}</div>
     <section v-if="loading" class="panel">Loading secure workspace…</section>
     <section v-else-if="!org" class="panel setup-panel"><h2>Create your organization</h2><p class="muted">The secured database function creates the organization, owner membership and starter chart of accounts.</p><form class="form-grid" @submit.prevent="createOrg"><label>Organization name<input v-model="orgName" required /></label><label>Your name<input v-model="ownerName" required /></label><button class="primary" :disabled="creating">{{creating?"Creating…":"Create organization"}}</button></form></section>
@@ -164,7 +167,8 @@ onMounted(load);watch(()=>route.path,load);
      <div class="metric-grid"><article class="metric"><span>Total income</span><strong>{{fmt(metrics?.income)}}</strong></article><article class="metric"><span>Total expenses</span><strong>{{fmt(metrics?.expenses)}}</strong></article><article class="metric"><span>Net result</span><strong>{{fmt(metrics?.profit)}}</strong></article><article class="metric"><span>Cash balance</span><strong>{{fmt(metrics?.cash_balance)}}</strong></article></div>
      <section class="panel"><div class="panel-heading"><h2>Recent journal entries</h2><RouterLink to="/journal-entries">View all</RouterLink></div><DataTable v-if="rows.length" :rows="rows" :columns="[['entry_no','Entry'],['entry_date','Date'],['description','Description'],['status','Status']]"/><p v-else class="empty">No journal entries yet. Create an entry to begin recording activity.</p></section>
     </template>
-    <template v-else-if="page==='journal-new'"><JournalDraftForm :org-id="org.id" :currency="currency" :accounts="accounts" :departments="departments" :projects="projects" /></template>
+    <template v-else-if="page==='journal-new'&&canCreateJournal"><JournalDraftForm :org-id="org.id" :currency="currency" :accounts="accounts" :departments="departments" :projects="projects" /></template>
+    <section v-else-if="page==='journal-new'" class="panel"><h2>Journal creation restricted</h2><p class="muted">Your organization role does not allow creating journal entries.</p></section>
     <template v-else-if="page==='journal-detail' && selectedEntry">
      <section class="panel">
       <div class="panel-heading"><div><h2>{{selectedEntry.entry_no||'Journal draft'}}</h2><p class="muted">{{selectedEntry.entry_date}} · {{selectedEntry.status}}</p></div><RouterLink class="secondary button-link" to="/journal-entries">Back to entries</RouterLink></div>
@@ -186,13 +190,13 @@ onMounted(load);watch(()=>route.path,load);
       </table></div>
       <p v-if="!selectedLines.length" class="empty">No journal lines found.</p>
       <div class="action-row" style="margin-top:18px">
-       <button v-if="selectedEntry.status==='draft'&&selectedEntry.created_by===userId" class="primary" @click="workflowAction(selectedEntry.id,'submit_journal_entry')">Submit for review</button>
-       <button v-if="selectedEntry.status==='submitted'" class="secondary" @click="workflowAction(selectedEntry.id,'queue_journal_entry')">Queue for approval</button>
-       <button v-if="selectedEntry.status==='pending_approval'&&selectedEntry.created_by!==userId" class="primary" @click="workflowAction(selectedEntry.id,'approve_journal_entry')">Approve</button>
-       <button v-if="selectedEntry.status==='pending_approval'&&selectedEntry.created_by!==userId" class="danger-button" @click="workflowAction(selectedEntry.id,'reject_journal_entry')">Reject</button>
-       <button v-if="selectedEntry.status==='approved'" class="primary" @click="workflowAction(selectedEntry.id,'post_journal_entry')">Post to ledger</button>
-       <button v-if="selectedEntry.status==='draft'&&selectedEntry.created_by===userId" class="secondary" @click="editingJournal=true">Edit draft</button>
-       <button v-if="selectedEntry.status==='posted'&&!selectedEntry.reverses_id" class="danger-button" @click="workflowAction(selectedEntry.id,'reverse_journal_entry')">Reverse entry</button>
+       <button v-if="selectedEntry.status==='draft'&&selectedEntry.created_by===userId&&canCreateJournal" class="primary" @click="workflowAction(selectedEntry.id,'submit_journal_entry')">Submit for review</button>
+       <button v-if="selectedEntry.status==='submitted'&&canReviewJournal&&selectedEntry.created_by!==userId" class="secondary" @click="workflowAction(selectedEntry.id,'queue_journal_entry')">Queue for approval</button>
+       <button v-if="selectedEntry.status==='pending_approval'&&selectedEntry.created_by!==userId&&canReviewJournal" class="primary" @click="workflowAction(selectedEntry.id,'approve_journal_entry')">Approve</button>
+       <button v-if="selectedEntry.status==='pending_approval'&&selectedEntry.created_by!==userId&&canReviewJournal" class="danger-button" @click="workflowAction(selectedEntry.id,'reject_journal_entry')">Reject</button>
+       <button v-if="selectedEntry.status==='approved'&&canPostJournal" class="primary" @click="workflowAction(selectedEntry.id,'post_journal_entry')">Post to ledger</button>
+       <button v-if="selectedEntry.status==='draft'&&selectedEntry.created_by===userId&&canCreateJournal" class="secondary" @click="editingJournal=true">Edit draft</button>
+       <button v-if="selectedEntry.status==='posted'&&!selectedEntry.reverses_id&&canPostJournal" class="danger-button" @click="workflowAction(selectedEntry.id,'reverse_journal_entry')">Reverse entry</button>
       </div>
      </section>
      <ReceiptAttachmentsView v-if="['income','expense'].includes(selectedEntry.entry_kind)" :org-id="org.id" :entry-id="selectedEntry.id" :can-upload="['owner','administrator','accountant','finance_manager'].includes(org.role)" />
@@ -201,11 +205,11 @@ onMounted(load);watch(()=>route.path,load);
     <template v-else-if="page==='approvals'">
      <section class="panel"><h2>Maker-checker workflow</h2><p class="muted">The database enforces separation of duties. A user cannot approve their own entry.</p>
       <div v-for="r in rows" :key="r.id" class="workflow-row"><div><strong>{{r.entry_no||"Draft"}} · {{r.description}}</strong><p class="muted small">{{r.entry_date}} · {{r.status}}</p></div><div class="action-row">
-       <button v-if="r.status==='draft'&&r.created_by===userId" class="secondary" @click="workflowAction(r.id,'submit_journal_entry')">Submit</button>
-       <button v-if="r.status==='submitted'" class="secondary" @click="workflowAction(r.id,'queue_journal_entry')">Queue</button>
-       <button v-if="r.status==='pending_approval'&&r.created_by!==userId" class="secondary" @click="workflowAction(r.id,'approve_journal_entry')">Approve</button>
-       <button v-if="r.status==='pending_approval'&&r.created_by!==userId" class="danger-button" @click="workflowAction(r.id,'reject_journal_entry')">Reject</button>
-       <button v-if="r.status==='approved'" class="primary" @click="workflowAction(r.id,'post_journal_entry')">Post</button>
+       <button v-if="r.status==='draft'&&r.created_by===userId&&canCreateJournal" class="secondary" @click="workflowAction(r.id,'submit_journal_entry')">Submit</button>
+       <button v-if="r.status==='submitted'&&canReviewJournal&&r.created_by!==userId" class="secondary" @click="workflowAction(r.id,'queue_journal_entry')">Queue</button>
+       <button v-if="r.status==='pending_approval'&&r.created_by!==userId&&canReviewJournal" class="secondary" @click="workflowAction(r.id,'approve_journal_entry')">Approve</button>
+       <button v-if="r.status==='pending_approval'&&r.created_by!==userId&&canReviewJournal" class="danger-button" @click="workflowAction(r.id,'reject_journal_entry')">Reject</button>
+       <button v-if="r.status==='approved'&&canPostJournal" class="primary" @click="workflowAction(r.id,'post_journal_entry')">Post</button>
       </div></div><p v-if="!rows.length" class="empty">No items awaiting review.</p>
      </section>
     </template>
