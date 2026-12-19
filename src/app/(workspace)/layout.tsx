@@ -10,16 +10,15 @@ export const dynamic = "force-dynamic";
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   if (!supabaseConfigured) {
     return (
-      <div className="grid min-h-screen place-items-center p-6">
-        <div className="surface max-w-xl p-8">
-          <p className="text-xs font-bold uppercase tracking-widest text-blue-600">Supabase connection needed</p>
-          <h1 className="mt-3 text-2xl font-bold">Connect the selected Linkora project</h1>
+      <main className="grid min-h-screen place-items-center bg-background p-6">
+        <section className="surface w-full max-w-xl p-6 sm:p-8">
+          <p className="text-xs font-bold uppercase tracking-widest text-blue-600">Connection unavailable</p>
+          <h1 className="mt-3 text-2xl font-bold">Finance workspace is not connected</h1>
           <p className="mt-3 text-sm leading-6 text-slate-500">
-            Use the existing Linkora Finance project (reference jztejhppiepczvqiebik). Apply the versioned migrations with the Supabase CLI,
-            then set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in .env.local. The approved project URL is preconfigured; set NEXT_PUBLIC_SUPABASE_URL only to override it for local Supabase. Never put a service-role key or database password in browser variables.
+            The approved Linkora Finance database connection is not configured for this deployment. Please contact the workspace administrator. No financial data has been changed.
           </p>
-        </div>
-      </div>
+        </section>
+      </main>
     );
   }
 
