@@ -12,6 +12,7 @@ const partyLabel = computed(() => isInvoice.value ? "Customer" : "Supplier");
 const lineLabel = computed(() => isInvoice.value ? "Revenue account" : "Expense account");
 const controlLabel = computed(() => isInvoice.value ? "Accounts receivable" : "Accounts payable");
 const docs = ref<Row[]>([]);
+const currentUserId = ref("");
 const parties = ref<Row[]>([]);
 const accounts = ref<Row[]>([]);
 const taxCodes = ref<Row[]>([]);
@@ -65,6 +66,9 @@ async function load() {
   if (!client) { error.value = "Supabase is not configured."; loading.value = false; return; }
   loading.value = true; error.value = "";
   try {
+    const auth = await client.auth.getUser();
+    if (auth.error || !auth.data.user) throw new Error("Your session has expired. Please sign in again.");
+    currentUserId.value = auth.data.user.id;
     const [documents, totals, partyResult, accountResult, taxResult] = await Promise.all([
       client.from("financial_documents").select("id,org_id,document_type,document_number,party_id,control_account_id,issue_date,due_date,status,journal_entry_id,created_by,created_at").eq("org_id", props.orgId).eq("document_type", props.documentType).order("created_at", { ascending: false }).limit(200),
       client.from("financial_documents_exact").select("id,total,paid,outstanding,collection_status,journal_status").eq("org_id", props.orgId).eq("document_type", props.documentType),
@@ -187,7 +191,7 @@ async function savePayment() {
       : await client.rpc("record_financial_document_payment", { p_document: selected.value.id, ...args });
     if (r.error) throw r.error;
     notice.value = correctionPaymentId.value ? "Corrected payment resubmitted for approval." : "Payment submitted for approval.";
-    correctionPaymentId.value = null; await load();
+    correctionPaymentId.value = null; paymentAmount.value = ""; await load();
     const fresh = docs.value.find(d => d.id === selected.value?.id); if (fresh) await openDetail(fresh);
   } catch (e) { error.value = e instanceof Error ? e.message : "Unable to save payment."; }
   finally { saving.value = false; }
@@ -281,7 +285,7 @@ onMounted(load);
       <h2>Payment history</h2>
       <div v-if="!payments.length" class="empty">No payments recorded.</div>
       <div v-else class="table-wrap"><table><thead><tr><th>Date</th><th>Amount</th><th>Reference</th><th>Approval status</th><th></th></tr></thead><tbody>
-        <tr v-for="payment in payments" :key="payment.id"><td>{{ payment.payment_date }}</td><td>{{ money(payment.amount) }}</td><td>{{ payment.reference || "—" }}</td><td>{{ journalStates[payment.journal_entry_id]?.status || "Pending" }}<span v-if="journalStates[payment.journal_entry_id]?.rejection_reason"> · {{ journalStates[payment.journal_entry_id].rejection_reason }}</span></td><td><button v-if="journalStates[payment.journal_entry_id]?.status==='draft' && journalStates[payment.journal_entry_id]?.rejection_reason && payment.created_by" class="secondary" @click="startPayment(payment)">Correct & resubmit</button></td></tr>
+        <tr v-for="payment in payments" :key="payment.id"><td>{{ payment.payment_date }}</td><td>{{ money(payment.amount) }}</td><td>{{ payment.reference || "—" }}</td><td>{{ journalStates[payment.journal_entry_id]?.status || "Pending" }}<span v-if="journalStates[payment.journal_entry_id]?.rejection_reason"> · {{ journalStates[payment.journal_entry_id].rejection_reason }}</span></td><td><button v-if="journalStates[payment.journal_entry_id]?.status==='draft' && journalStates[payment.journal_entry_id]?.rejection_reason && payment.created_by===currentUserId" class="secondary" @click="startPayment(payment)">Correct & resubmit</button></td></tr>
       </tbody></table></div>
     </section>
   </template>
