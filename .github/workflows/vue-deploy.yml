@@ -29,6 +29,13 @@ jobs:
         run: pnpm install --no-frozen-lockfile
       - name: Verify Vue types
         run: pnpm typecheck
+      - name: Verify deployment configuration
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          test "$VITE_SUPABASE_URL" = "https://fisndfcdwkwnngbimvsb.supabase.co"
+          test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
       - name: Build Vue application
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
