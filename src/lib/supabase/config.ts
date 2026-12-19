@@ -1,4 +1,4 @@
-export const LINKORA_SUPABASE_URL="https://jztejhppiepczvqiebik.supabase.co";
+export const LINKORA_SUPABASE_URL="https://fisndfcdwkwnngbimvsb.supabase.co";
 
 /** Use the approved project by default; local Supabase remains an explicit override. */
 export function resolveSupabaseUrl(value:string|undefined):string{
@@ -11,7 +11,7 @@ export function isAllowedSupabaseUrl(value:string|undefined):boolean{
  try{
   const url=new URL(value);
   if(url.username||url.password||url.pathname!=="/"||url.search||url.hash)return false;
-  if(url.protocol==="https:"&&url.hostname==="jztejhppiepczvqiebik.supabase.co"&&(url.port===""||url.port==="443"))return true;
+  if(url.protocol==="https:"&&url.hostname==="fisndfcdwkwnngbimvsb.supabase.co"&&(url.port===""||url.port==="443"))return true;
   return url.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(url.hostname)&&url.port==="54321";
  }catch{return false;}
 }
