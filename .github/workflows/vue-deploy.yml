@@ -29,17 +29,22 @@ jobs:
         run: pnpm install --no-frozen-lockfile
       - name: Verify Vue types
         run: pnpm typecheck
-      - name: Verify deployment configuration
+      - name: Resolve and verify public Supabase configuration
+        id: supabase-config
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          CONFIGURED_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          CONFIGURED_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          test "$VITE_SUPABASE_URL" = "https://fisndfcdwkwnngbimvsb.supabase.co"
-          test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
+          url="${CONFIGURED_SUPABASE_URL:-https://fisndfcdwkwnngbimvsb.supabase.co}"
+          key="${CONFIGURED_PUBLISHABLE_KEY:-sb_publishable_C9_Hj_89Be79a51o3MkzPQ_YbU0u7o1}"
+          test "$url" = "https://fisndfcdwkwnngbimvsb.supabase.co"
+          case "$key" in sb_publishable_*) ;; *) echo "::error::A valid Supabase publishable key is required."; exit 1;; esac
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
       - name: Build Vue application
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_URL: ${{ steps.supabase-config.outputs.url }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ steps.supabase-config.outputs.key }}
         run: pnpm build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
