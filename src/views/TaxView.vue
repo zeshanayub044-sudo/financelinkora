@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { formatMoney } from "../lib/utils";
 import { supabase } from "../lib/vue-supabase";
 
@@ -76,6 +76,7 @@ async function toggleActive(item:TaxCode) {
   await load();
 }
 onMounted(load);
+watch(()=>[props.orgId,props.role],load);
 </script>
 
 <template>
