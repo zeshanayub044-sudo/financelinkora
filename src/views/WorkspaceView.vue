@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 import TaxView from "./TaxView.vue";
 import JournalDraftForm from "../components/JournalDraftForm.vue";
 import DataTable from "../components/DataTable.vue";
+import FinancialDocumentsView from "../components/FinancialDocumentsView.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
 import { formatMoney } from "../lib/utils";
@@ -20,9 +21,9 @@ const orgName=ref(""); const ownerName=ref(""); const entryDate=ref(new Date().t
 const entryDescription=ref(""); const debitAccount=ref(""); const creditAccount=ref(""); const amount=ref("");
 const page=computed(()=>route.path==="/journal-entries/new"?"journal-new":/^\/journal-entries\/[0-9a-f-]{36}$/i.test(route.path)?"journal-detail":route.path.split("/").filter(Boolean).pop()||"dashboard");
 const entryId=computed(()=>page.value==="journal-detail"?route.path.split("/").pop()||"": "");
-const titles:Record<string,string>={dashboard:"Overview",accounts:"Chart of accounts","journal-entries":"Journal entries","journal-new":"New journal entry","journal-detail":"Journal entry details",ledger:"General ledger","trial-balance":"Trial balance",periods:"Accounting periods",approvals:"Transaction approvals","audit-logs":"Audit log",banking:"Banking",budgets:"Budgets","cash-flow":"Cash flow",customers:"Customers",departments:"Departments",expenses:"Expenses","fixed-assets":"Fixed assets",income:"Income",invoices:"Invoices",payments:"Payments",payroll:"Payroll",projects:"Projects",reports:"Financial reports",settings:"Settings",statements:"Financial statements",suppliers:"Suppliers",tax:"Tax management"};
+const titles:Record<string,string>={dashboard:"Overview",accounts:"Chart of accounts","journal-entries":"Journal entries","journal-new":"New journal entry","journal-detail":"Journal entry details",ledger:"General ledger","trial-balance":"Trial balance",periods:"Accounting periods",approvals:"Transaction approvals","audit-logs":"Audit log",banking:"Banking",budgets:"Budgets","cash-flow":"Cash flow",customers:"Customers",departments:"Departments",expenses:"Expenses","fixed-assets":"Fixed assets",income:"Income",invoices:"Invoices",bills:"Bills",payments:"Payments",payroll:"Payroll",projects:"Projects",reports:"Financial reports",settings:"Settings",statements:"Financial statements",suppliers:"Suppliers",tax:"Tax management"};
 const title=computed(()=>titles[page.value]||"Finance workspace");
-const nav=[{group:"Workspace",links:[["Overview","/dashboard"],["Chart of accounts","/accounts"],["Journal entries","/journal-entries"],["General ledger","/ledger"],["Trial balance","/trial-balance"],["Accounting periods","/periods"],["Approvals","/approvals"],["Audit log","/audit-logs"]]},{group:"Modules",links:[["Income","/income"],["Expenses","/expenses"],["Banking","/banking"],["Customers","/customers"],["Suppliers","/suppliers"],["Invoices","/invoices"],["Payments","/payments"],["Budgets","/budgets"],["Cash flow","/cash-flow"],["Statements","/statements"],["Projects","/projects"],["Departments","/departments"],["Fixed assets","/fixed-assets"],["Tax","/tax"],["Payroll","/payroll"],["Reports","/reports"],["Settings","/settings"]]}];
+const nav=[{group:"Workspace",links:[["Overview","/dashboard"],["Chart of accounts","/accounts"],["Journal entries","/journal-entries"],["General ledger","/ledger"],["Trial balance","/trial-balance"],["Accounting periods","/periods"],["Approvals","/approvals"],["Audit log","/audit-logs"]]},{group:"Modules",links:[["Income","/income"],["Expenses","/expenses"],["Banking","/banking"],["Customers","/customers"],["Suppliers","/suppliers"],["Invoices","/invoices"],["Bills","/bills"],["Payments","/payments"],["Budgets","/budgets"],["Cash flow","/cash-flow"],["Statements","/statements"],["Projects","/projects"],["Departments","/departments"],["Fixed assets","/fixed-assets"],["Tax","/tax"],["Payroll","/payroll"],["Reports","/reports"],["Settings","/settings"]]}];
 const columns=computed(()=>{
  if(page.value==="accounts")return [["code","Code"],["name","Account"],["type","Type"],["normal_balance","Normal balance"],["is_active","Active"]];
  if(page.value==="journal-entries"||page.value==="approvals")return [["entry_no","Entry"],["entry_date","Date"],["description","Description"],["status","Status"]];
@@ -88,10 +89,10 @@ async function load(){
    const r=await supabase.from("accounting_periods").select("id,start_date,end_date,is_closed").eq("org_id",orgId).order("start_date",{ascending:false});if(r.error)throw r.error;rows.value=r.data||[];
   }else if(page.value==="audit-logs"){
    const r=await supabase.from("audit_logs").select("id,at,action,entity_type,entity_id").eq("org_id",orgId).order("at",{ascending:false}).limit(200);if(r.error)throw r.error;rows.value=r.data||[];
-  }else if(page.value==="invoices"||page.value==="suppliers"||page.value==="customers"||page.value==="payments"){
-   const table=page.value==="invoices"?"financial_documents":page.value==="payments"?"financial_document_payments":"financial_parties";
+  }else if(page.value==="invoices"||page.value==="bills"||page.value==="suppliers"||page.value==="customers"||page.value==="payments"){
+   const table=page.value==="invoices"||page.value==="bills"?"financial_documents":page.value==="payments"?"financial_document_payments":"financial_parties";
    let q=supabase.from(table).select("*").eq("org_id",orgId).order("created_at",{ascending:false}).limit(100);
-   if(page.value==="invoices")q=q.eq("document_type","invoice");if(page.value==="suppliers")q=q.eq("party_type","supplier");if(page.value==="customers")q=q.eq("party_type","customer");
+   if(page.value==="invoices"||page.value==="bills")q=q.eq("document_type",page.value==="invoices"?"invoice":"bill");if(page.value==="suppliers")q=q.eq("party_type","supplier");if(page.value==="customers")q=q.eq("party_type","customer");
    const r=await q;if(r.error)throw r.error;rows.value=r.data||[];
   }else if(page.value==="budgets"){
    const r=await supabase.from("budgets").select("id,name,start_date,end_date,status,created_at").eq("org_id",orgId).order("created_at",{ascending:false});if(r.error)throw r.error;rows.value=r.data||[];
@@ -191,6 +192,7 @@ onMounted(load);watch(()=>route.path,load);
       </div></div><p v-if="!rows.length" class="empty">No items awaiting review.</p>
      </section>
     </template>
+    <template v-else-if="(page==='invoices'||page==='bills') && org"><FinancialDocumentsView :org-id="org.id" :currency="currency" :document-type="page==='invoices'?'invoice':'bill'" /></template>
     <template v-else-if="page==='tax' && org"><TaxView :org-id="org.id" :currency="currency" /></template>
     <section v-else-if="rows.length" class="panel"><DataTable :rows="rows" :columns="columns"/></section>
     <section v-else-if="['journal-entries','accounts','ledger','trial-balance','periods','audit-logs'].includes(page)" class="panel"><p class="empty">No records found for this organization.</p></section>
