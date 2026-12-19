@@ -13,10 +13,10 @@ async function filesUnder(directory: string, extension: string): Promise<string[
 }
 
 describe("frontend Supabase RPC contract", () => {
-  it("defines and grants every literal frontend RPC to authenticated users", async () => {
+  it("defines and grants every literal Vue frontend RPC to authenticated users", async () => {
     const root = process.cwd();
     const sourceFiles = (await filesUnder(path.join(root, "src"), ".ts"))
-      .concat(await filesUnder(path.join(root, "src"), ".tsx"));
+      .concat(await filesUnder(path.join(root, "src"), ".vue"));
     const migrationFiles = await filesUnder(path.join(root, "supabase", "migrations"), ".sql");
     const [sources, migrations, databaseTypes] = await Promise.all([
       Promise.all(sourceFiles.map((file) => readFile(file, "utf8"))),
@@ -26,10 +26,6 @@ describe("frontend Supabase RPC contract", () => {
     const frontend = sources.join("\n");
     const sql = migrations.join("\n");
     const rpcNames = new Set([...frontend.matchAll(/\.rpc\(\s*["']([a-z][a-z0-9_]*)["']/gi)].map((match) => match[1]));
-    // Include the constrained workflow helper whose RPC name is passed as a union type.
-    const workflowNames = frontend.match(/entryRpc\(name:\s*((?:"[a-z][a-z0-9_]*"\s*\|\s*)*"[a-z][a-z0-9_]*")/i)?.[1];
-    for (const match of workflowNames?.matchAll(/["']([a-z][a-z0-9_]*)["']/gi) ?? []) rpcNames.add(match[1]);
-
     const missingFunctions = [...rpcNames].filter((name) => !new RegExp(
       `create\\s+(?:or\\s+replace\\s+)?function\\s+public\\.${name}\\s*\\(`,
       "i",
@@ -40,6 +36,7 @@ describe("frontend Supabase RPC contract", () => {
     ).test(sql));
     const missingTypes = [...rpcNames].filter((name) => !new RegExp(`\\b${name}\\s*:`).test(databaseTypes));
 
+    expect(rpcNames.size).toBeGreaterThan(0);
     expect(missingFunctions, "RPC names without a public SQL function").toEqual([]);
     expect(missingGrants, "RPC functions not explicitly granted to authenticated").toEqual([]);
     expect(missingTypes, "frontend RPCs without Database TypeScript function entries").toEqual([]);
