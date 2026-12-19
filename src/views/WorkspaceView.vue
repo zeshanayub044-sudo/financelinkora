@@ -144,11 +144,11 @@ onMounted(load);watch(()=>route.path,load);
       </div></div><p v-if="!rows.length" class="empty">No items awaiting review.</p>
      </section>
     </template>
+    <template v-else-if="page==='tax' && org"><TaxView :org-id="org.id" :currency="currency" /></template>
     <section v-else-if="rows.length" class="panel"><DataTable :rows="rows" :columns="columns"/></section>
     <section v-else-if="['journal-entries','accounts','ledger','trial-balance','periods','audit-logs'].includes(page)" class="panel"><p class="empty">No records found for this organization.</p></section>
     <section v-else class="panel"><h2>{{title}} is being migrated</h2><p class="muted">{{notice||"This module will be enabled after its Vue workflows and data validation are ported. Existing Supabase records and RLS rules are not changed."}}</p></section>
    </div>
   </main>
  </div>
-</template>    <template v-else-if="page==='tax' && org"><TaxView :org-id="org.id" :currency="currency" /></template>
-
+</template>
