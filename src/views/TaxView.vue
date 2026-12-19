@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { formatMoney } from "../lib/utils";
 import { supabase } from "../lib/vue-supabase";
 
 type Account = { id:string; code:string; name:string; type:string };
 type TaxCode = { id:string; code:string; name:string; scope:"sales"|"purchases"|"both"; rate:string; sales_account_id:string|null; purchase_account_id:string|null; effective_from:string; effective_to:string|null; is_active:boolean };
-const props = defineProps<{ orgId:string; currency:string }>();
+const props = defineProps<{ orgId:string; currency:string; role:string }>();
+const canManage = computed(() => ["owner","administrator","finance_manager","accountant"].includes(props.role));
+const from = ref(new Date().getFullYear()+"-01-01");
+const to = ref(new Date().toISOString().slice(0,10));
+const activity = ref<any[]>([]);
 const accounts = ref<Account[]>([]);
 const codes = ref<TaxCode[]>([]);
 const loading = ref(true);
@@ -29,13 +34,15 @@ function accountLabel(id:string|null) {
 async function load() {
   if (!supabase) return;
   loading.value = true; error.value = "";
-  const [a,c] = await Promise.all([
+  const [a,c,t] = await Promise.all([
     supabase.from("accounts").select("id,code,name,type").eq("org_id",props.orgId).eq("is_active",true).order("code"),
-    supabase.from("tax_codes").select("id,code,name,scope,rate,sales_account_id,purchase_account_id,effective_from,effective_to,is_active").eq("org_id",props.orgId).order("effective_from",{ascending:false})
+    supabase.from("tax_codes").select("id,code,name,scope,rate,sales_account_id,purchase_account_id,effective_from,effective_to,is_active").eq("org_id",props.orgId).order("effective_from",{ascending:false}),
+    supabase.rpc("tax_activity_exact",{p_org:props.orgId,p_from:from.value,p_to:to.value})
   ]);
-  if (a.error || c.error) error.value = a.error?.message || c.error?.message || "Unable to load tax settings.";
+  if (a.error || c.error || t.error) error.value = a.error?.message || c.error?.message || t.error?.message || "Unable to load tax settings.";
   accounts.value = a.data || [];
   codes.value = c.data || [];
+  activity.value = t.data || [];
   loading.value = false;
 }
 async function createCode() {
@@ -75,7 +82,7 @@ onMounted(load);
   <section class="panel">
     <h2>Tax codes</h2>
     <p class="muted">Configure organization tax codes and posting accounts. Enter rates from your approved local tax policy; no legal rate is prefilled.</p>
-    <form class="form-grid" @submit.prevent="createCode">
+    <form v-if="canManage" class="form-grid" @submit.prevent="createCode">
       <label>Code<input v-model="code" required maxlength="40" placeholder="VAT-STD"></label>
       <label>Name<input v-model="name" required maxlength="200" placeholder="Standard VAT"></label>
       <label>Applies to<select v-model="scope"><option value="sales">Sales</option><option value="purchases">Purchases</option><option value="both">Sales and purchases</option></select></label>
@@ -93,8 +100,14 @@ onMounted(load);
     <div v-if="loading" class="empty">Loading tax codes…</div>
     <div v-else-if="!codes.length" class="empty">No tax codes configured.</div>
     <div v-else class="table-wrap"><table><thead><tr><th>Code</th><th>Name</th><th>Scope</th><th>Rate</th><th>Sales account</th><th>Purchase account</th><th>Effective</th><th>Status</th><th></th></tr></thead>
-      <tbody><tr v-for="item in codes" :key="item.id"><td>{{item.code}}</td><td>{{item.name}}</td><td>{{item.scope}}</td><td>{{item.rate}}%</td><td>{{accountLabel(item.sales_account_id)}}</td><td>{{accountLabel(item.purchase_account_id)}}</td><td>{{item.effective_from}}<span v-if="item.effective_to"> – {{item.effective_to}}</span></td><td>{{item.is_active ? "Active" : "Inactive"}}</td><td><button class="secondary" :disabled="busy" @click="toggleActive(item)">{{item.is_active ? "Deactivate" : "Activate"}}</button></td></tr></tbody>
+      <tbody><tr v-for="item in codes" :key="item.id"><td>{{item.code}}</td><td>{{item.name}}</td><td>{{item.scope}}</td><td>{{item.rate}}%</td><td>{{accountLabel(item.sales_account_id)}}</td><td>{{accountLabel(item.purchase_account_id)}}</td><td>{{item.effective_from}}<span v-if="item.effective_to"> – {{item.effective_to}}</span></td><td>{{item.is_active ? "Active" : "Inactive"}}</td><td><button v-if="canManage" class="secondary" :disabled="busy" @click="toggleActive(item)">{{item.is_active ? "Deactivate" : "Activate"}}</button><span v-else>—</span></td></tr></tbody>
     </table></div>
     <p class="muted small">Amounts and tax rates are stored in the database; the database remains responsible for authorization and accounting validation. Currency: {{currency}}.</p>
+  </section>
+  <section class="panel">
+    <h2>Posted tax activity</h2>
+    <p class="muted small">Posted sales tax and recoverable purchase tax movements, using the selected dates.</p>
+    <div class="form-grid"><label>From<input v-model="from" type="date" :max="to"></label><label>To<input v-model="to" type="date" :min="from"></label><button class="primary" :disabled="from>to||loading" @click="load">Run report</button></div>
+    <div v-if="activity.length" class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Tax code</th><th>Tax</th><th>Rate</th><th>Sales tax</th><th>Purchase tax</th><th>Net movement</th></tr></thead><tbody><tr v-for="(row,i) in activity" :key="i"><td>{{row.code}}</td><td>{{row.name}}</td><td>{{row.rate}}%</td><td>{{formatMoney(String(row.sales_tax),currency)}}</td><td>{{formatMoney(String(row.purchase_tax),currency)}}</td><td>{{formatMoney(String(row.net_tax),currency)}}</td></tr></tbody></table></div><p v-else class="empty">No posted tax activity in this period.</p>
   </section>
 </template>
