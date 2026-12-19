@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { supabase } from "../lib/vue-supabase";
-import { formatMoney } from "../lib/utils";
+import { formatMoney, sumDecimals } from "../lib/utils";
 import { parseBankStatementCsv, type BankStatementCsvRow } from "../lib/bank-statement-csv";
 type Account={id:string;code:string;name:string;type:string;reporting_class:string|null;is_active:boolean};
 type StatementImport={id:string;account_id:string;file_name:string;statement_start_date:string;statement_end_date:string;opening_balance:string;closing_balance:string;created_at:string};
@@ -68,7 +68,7 @@ async function match(row:StatementRow,lineId:string){
  try{const r=await supabase.rpc("match_bank_statement_row",{p_row:row.id,p_journal_line:lineId||null});if(r.error)throw r.error;notice.value="Statement match updated.";await load();}
  catch(e){error.value=e instanceof Error?e.message:"Unable to update statement match.";}finally{busy.value=false;}
 }
-function choices(row:StatementRow){return candidates.value.filter(c=>c.account_id===row.account_id&&c.amount===row.amount&&(!c.matched_statement_row_id||c.matched_statement_row_id===row.id));}
+function choices(row:StatementRow){return candidates.value.filter(c=>c.account_id===row.account_id&&sumDecimals([c.amount])===sumDecimals([row.amount])&&(!c.matched_statement_row_id||c.matched_statement_row_id===row.id));}
 onMounted(load);watch(()=>[props.orgId,props.role],load);
 </script>
 <template>
