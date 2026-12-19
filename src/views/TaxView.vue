@@ -47,13 +47,11 @@ async function createCode() {
   if (Number(rate.value)>0 && ((scope.value === "sales" || scope.value === "both") && !salesAccount.value || (scope.value === "purchases" || scope.value === "both") && !purchaseAccount.value)) {
     error.value = "Select the required tax posting accounts."; return;
   }
-  const {data:{user}} = await supabase.auth.getUser();
-  if (!user) { error.value = "Your session has expired. Sign in again."; return; }
   busy.value = true;
-  const result = await supabase.from("tax_codes").insert({
-    org_id:props.orgId, code:code.value.trim(), name:name.value.trim(), scope:scope.value, rate:rate.value,
-    sales_account_id:salesAccount.value || null, purchase_account_id:purchaseAccount.value || null,
-    effective_from:effectiveFrom.value, effective_to:effectiveTo.value || null, created_by:user.id
+  const result = await supabase.rpc("create_tax_code", {
+    p_org:props.orgId, p_code:code.value.trim(), p_name:name.value.trim(), p_scope:scope.value, p_rate:rate.value,
+    p_sales_account:salesAccount.value || null, p_purchase_account:purchaseAccount.value || null,
+    p_effective_from:effectiveFrom.value, p_effective_to:effectiveTo.value || null
   });
   busy.value = false;
   if (result.error) { error.value = result.error.message; return; }
@@ -64,7 +62,7 @@ async function createCode() {
 async function toggleActive(item:TaxCode) {
   if (!supabase) return;
   error.value = ""; notice.value = ""; busy.value = true;
-  const result = await supabase.from("tax_codes").update({is_active:!item.is_active}).eq("org_id",props.orgId).eq("id",item.id);
+  const result = await supabase.rpc("set_tax_code_active",{p_org:props.orgId,p_tax_code:item.id,p_active:!item.is_active});
   busy.value = false;
   if (result.error) { error.value = result.error.message; return; }
   notice.value = `${item.code} ${item.is_active ? "deactivated" : "activated"}.`;
