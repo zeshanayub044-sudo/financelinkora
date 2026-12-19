@@ -209,7 +209,7 @@ onMounted(load);watch(()=>route.path,load);
       </div></div><p v-if="!rows.length" class="empty">No items awaiting review.</p>
      </section>
     </template>
-    <template v-else-if="(page==='invoices'||page==='bills') && org"><FinancialDocumentsView :org-id="org.id" :currency="currency" :document-type="page==='invoices'?'invoice':'bill'" /></template>
+    <template v-else-if="(page==='invoices'||page==='bills') && org"><FinancialDocumentsView :org-id="org.id" :currency="currency" :document-type="page==='invoices'?'invoice':'bill'" :role="org.role" /></template>
     <template v-else-if="page==='accounts' && org"><AccountsView :org-id="org.id" :role="org.role" /></template>
     <template v-else-if="(page==='customers'||route.path.startsWith('/customers/')) && org"><PartyView :org-id="org.id" :currency="currency" :role="org.role" party-type="customer" :party-id="route.path.split('/').length>2?route.path.split('/').pop():undefined" /></template>
     <template v-else-if="(page==='suppliers'||route.path.startsWith('/suppliers/')) && org"><PartyView :org-id="org.id" :currency="currency" :role="org.role" party-type="supplier" :party-id="route.path.split('/').length>2?route.path.split('/').pop():undefined" /></template>
