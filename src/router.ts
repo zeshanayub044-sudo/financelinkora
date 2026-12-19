@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router";
+import { supabase } from "./lib/vue-supabase";
 import WorkspaceView from "./views/WorkspaceView.vue";
 import AuthView from "./views/AuthView.vue";
 export const router = createRouter({
