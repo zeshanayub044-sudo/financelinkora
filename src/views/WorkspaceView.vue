@@ -9,9 +9,11 @@ import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
 import { formatMoney } from "../lib/utils";
 type Org = {id:string;name:string;base_currency:string;role:string};
 type Row = Record<string, any>;
+type AccountOption = {id:string;code:string;name:string;type:string;normal_balance?:string;is_active?:boolean;reporting_class?:string};
+type DimensionOption = {id:string;code:string;name:string};
 const route=useRoute(); const router=useRouter();
 const userEmail=ref(""); const userId=ref(""); const orgs=ref<Org[]>([]); const org=ref<Org|null>(null);
-const rows=ref<Row[]>([]); const accounts=ref<Row[]>([]); const departments=ref<Row[]>([]); const projects=ref<Row[]>([]); const metrics=ref<Row|null>(null);
+const rows=ref<Row[]>([]); const accounts=ref<AccountOption[]>([]); const departments=ref<DimensionOption[]>([]); const projects=ref<DimensionOption[]>([]); const metrics=ref<Row|null>(null);
 const loading=ref(true); const error=ref(""); const notice=ref(""); const creating=ref(false);
 const orgName=ref(""); const ownerName=ref(""); const entryDate=ref(new Date().toISOString().slice(0,10));
 const entryDescription=ref(""); const debitAccount=ref(""); const creditAccount=ref(""); const amount=ref("");
@@ -51,8 +53,8 @@ async function load(){
    metrics.value=results[0].data?.[0]||null;rows.value=results[1].data||[];
   }else if(page.value==="accounts"||page.value==="journal-new"){
    const r=await supabase.from("accounts").select("id,code,name,type,normal_balance,is_active,reporting_class").eq("org_id",orgId).order("code");
-   if(r.error)throw r.error;accounts.value=r.data||[];rows.value=accounts.value;
-   if(page.value==="journal-new"){const [d,p]=await Promise.all([supabase.from("departments").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code"),supabase.from("projects").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code")]);if(d.error)throw d.error;if(p.error)throw p.error;departments.value=d.data||[];projects.value=p.data||[];}
+   if(r.error)throw r.error;accounts.value=(r.data||[]) as AccountOption[];rows.value=accounts.value;
+   if(page.value==="journal-new"){const [d,p]=await Promise.all([supabase.from("departments").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code"),supabase.from("projects").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code")]);if(d.error)throw d.error;if(p.error)throw p.error;departments.value=(d.data||[]) as DimensionOption[];projects.value=(p.data||[]) as DimensionOption[];}
   }else if(page.value==="journal-entries"||page.value==="approvals"){
    let q=supabase.from("journal_entries").select("id,entry_no,entry_date,description,status,created_by,approved_by").eq("org_id",orgId).order("created_at",{ascending:false}).limit(200);
    if(page.value==="approvals")q=q.in("status",["draft","submitted","pending_approval","approved"]);
