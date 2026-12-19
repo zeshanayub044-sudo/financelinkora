@@ -10,4 +10,7 @@ test-results/
 !.env.test.example
 *.tsbuildinfo
 .pnpm-store/
-\n# Cloudflare Workers / OpenNext build output\n.open-next/\n.wrangler/\n
+
+# Cloudflare Workers / OpenNext build output
+.open-next/
+.wrangler/
