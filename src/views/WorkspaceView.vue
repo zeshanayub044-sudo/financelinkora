@@ -214,7 +214,7 @@ onMounted(load);watch(()=>route.path,load);
     <template v-else-if="(page==='customers'||route.path.startsWith('/customers/')) && org"><PartyView :org-id="org.id" :currency="currency" :role="org.role" party-type="customer" :party-id="route.path.split('/').length>2?route.path.split('/').pop():undefined" /></template>
     <template v-else-if="(page==='suppliers'||route.path.startsWith('/suppliers/')) && org"><PartyView :org-id="org.id" :currency="currency" :role="org.role" party-type="supplier" :party-id="route.path.split('/').length>2?route.path.split('/').pop():undefined" /></template>
     <template v-else-if="page==='tax' && org"><TaxView :org-id="org.id" :currency="currency" :role="org.role" /></template>
-    <template v-else-if="(page==='income'||page==='expenses') && org"><BusinessEntriesView :org-id="org.id" :currency="currency" :kind="page==='income'?'income':'expense'" /></template>
+    <template v-else-if="(page==='income'||page==='expenses') && org"><BusinessEntriesView :org-id="org.id" :currency="currency" :kind="page==='income'?'income':'expense'" :role="org.role" /></template>
     <template v-else-if="page==='banking' && org"><BankingView :org-id="org.id" :currency="currency" :role="org.role" /></template>
     <template v-else-if="page==='payroll' && org"><PayrollView :org-id="org.id" :currency="currency" :role="org.role" :user-id="userId" /></template>
     <template v-else-if="page==='payments' && org"><PaymentsView :org-id="org.id" :currency="currency" :role="org.role" :user-id="userId" /></template>
