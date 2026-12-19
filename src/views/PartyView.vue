@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { supabase } from "../lib/vue-supabase";
 import { formatMoney } from "../lib/utils";
 type Party={id:string;name:string;email:string|null;phone:string|null;is_active:boolean;created_at:string};
-type Document={id:string;document_type:string;document_number:string;party_id:string;issue_date:string;due_date:string;status:string;journal_status:string|null;total:string;paid:string;outstanding:string;collection_status:string};
+type Document={id:string;document_type:string;document_number:string;party_id:string;issue_date:string;due_date:string;journal_status:string|null;total:string;paid:string;outstanding:string;collection_status:string};
 const props=defineProps<{orgId:string;currency:string;role:string;partyType:"customer"|"supplier";partyId?:string}>();
 const parties=ref<Party[]>([]);const documents=ref<Document[]>([]);const selected=ref<Party|null>(null);const loading=ref(true);const busy=ref(false);const error=ref("");const notice=ref("");
 const name=ref("");const email=ref("");const phone=ref("");
@@ -16,7 +16,7 @@ async function load(){
   const p=await supabase.from("financial_parties").select("id,name,email,phone,is_active,created_at").eq("org_id",props.orgId).eq("party_type",props.partyType).order("name");if(p.error)throw p.error;parties.value=(p.data||[]) as Party[];
   selected.value=props.partyId?parties.value.find(x=>x.id===props.partyId)||null:null;
   if(props.partyId&&!selected.value)throw new Error("This party record was not found in the selected organization.");
-  if(selected.value){const d=await supabase.from("financial_documents_exact").select("id,document_type,document_number,party_id,issue_date,due_date,status,journal_status,total,paid,outstanding,collection_status").eq("org_id",props.orgId).eq("party_id",selected.value.id).order("issue_date",{ascending:false});if(d.error)throw d.error;documents.value=(d.data||[]) as Document[];}else documents.value=[];
+  if(selected.value){const d=await supabase.from("financial_documents_exact").select("id,document_type,document_number,party_id,issue_date,due_date,journal_status,total,paid,outstanding,collection_status").eq("org_id",props.orgId).eq("party_id",selected.value.id).order("issue_date",{ascending:false});if(d.error)throw d.error;documents.value=(d.data||[]) as Document[];}else documents.value=[];
  }catch(e){error.value=e instanceof Error?e.message:"Unable to load party records.";}finally{loading.value=false;}
 }
 async function create(){
