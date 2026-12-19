@@ -145,6 +145,4 @@ No AI model, external AI API, or assistant UI is enabled. A future assistant sho
 
 ## Deployment
 
-Production hosting is configured for Cloudflare Workers through the OpenNext adapter. The application must run in a server-capable runtime: it uses the Next.js App Router, Supabase SSR cookie sessions, the Next.js `proxy.ts`, route handlers, and server actions. Do not deploy it as a static GitHub Pages or Cloudflare Pages export.
-
-See [Cloudflare deployment setup](./CLOUDFLARE_DEPLOYMENT.md) for the required GitHub Actions secrets and Supabase Auth callback configuration. The workflow targets `finance.linkorasolution.com` and deploys on pushes to `main` after the required secrets are added. A successful GitHub workflow and production authentication/tenant-isolation smoke tests are required before the app is considered live.
+Hosting is intentionally not configured in this repository. The application requires a server-capable Next.js runtime because it uses the App Router, Supabase SSR cookie sessions, `proxy.ts`, route handlers, and server actions. GitHub is the source-control and CI location; Supabase provides the backend services. Configure a compatible frontend host separately when you are ready to publish the app.
