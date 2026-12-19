@@ -52,7 +52,12 @@ function money(value: unknown) { return formatMoney(String(value ?? "0"), props.
 function emptyLine(): DraftLine { return { account_id: "", description: "", amount: "", tax_code_id: "" }; }
 function addLine() { lines.value.push(emptyLine()); }
 function removeLine(index: number) { if (lines.value.length > 1) lines.value.splice(index, 1); }
-function taxFor(id: string) { return taxCodes.value.find(t => t.id === id); }
+const availableTaxCodes = computed(() => taxCodes.value.filter(t =>
+  (t.scope === "both" || t.scope === (isInvoice.value ? "sales" : "purchases")) &&
+  (!t.effective_from || t.effective_from <= issueDate.value) &&
+  (!t.effective_to || t.effective_to >= issueDate.value)
+));
+function taxFor(id: string) { return availableTaxCodes.value.find(t => t.id === id); }
 function lineGross(line: DraftLine) {
   const base = Number(line.amount || 0);
   const rate = Number(taxFor(line.tax_code_id)?.rate || 0);
@@ -244,7 +249,7 @@ onMounted(load);
             <td><select v-model="line.account_id"><option value="">Select account</option><option v-for="a in eligibleLineAccounts" :key="a.id" :value="a.id">{{ a.code }} · {{ a.name }}</option></select></td>
             <td><input v-model="line.description" maxlength="500" placeholder="Description" /></td>
             <td><input v-model="line.amount" inputmode="decimal" placeholder="0.00" /></td>
-            <td><select v-model="line.tax_code_id"><option value="">No tax</option><option v-for="t in taxCodes" :key="t.id" :value="t.id">{{ t.code }} · {{ t.rate }}%</option></select></td>
+            <td><select v-model="line.tax_code_id"><option value="">No tax</option><option v-for="t in availableTaxCodes" :key="t.id" :value="t.id">{{ t.code }} · {{ t.rate }}%</option></select></td>
             <td><button class="danger-button" :disabled="lines.length===1" @click="removeLine(index)">Remove</button></td>
           </tr></tbody>
         </table>
