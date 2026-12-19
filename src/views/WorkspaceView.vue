@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 import DataTable from "../components/DataTable.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
+import { formatMoney } from "../lib/utils";
 type Org = {id:string;name:string;base_currency:string;role:string};
 type Row = Record<string, any>;
 const route=useRoute(); const router=useRouter();
@@ -26,7 +27,7 @@ const columns=computed(()=>{
  return rows.value.length?Object.keys(rows.value[0]).slice(0,6).map(k=>[k,k.replaceAll("_"," ")]):[];
 });
 const currency=computed(()=>org.value?.base_currency||"PKR");
-function fmt(value:unknown){const n=Number(value??0);return new Intl.NumberFormat("en-PK",{style:"currency",currency:currency.value,maximumFractionDigits:2}).format(Number.isFinite(n)?n:0);}
+function fmt(value:unknown){return formatMoney(String(value??"0"),currency.value);}
 function today(){return new Date().toISOString().slice(0,10);}
 async function load(){
  if(!supabase){error.value=configurationError()||"Supabase is not configured.";loading.value=false;return;}
