@@ -14,6 +14,7 @@ import SettingsView from "./SettingsView.vue";
 import ReceiptAttachmentsView from "../components/ReceiptAttachmentsView.vue";
 import DimensionsView from "./DimensionsView.vue";
 import BudgetsView from "./BudgetsView.vue";
+import AccountsView from "./AccountsView.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
 import { formatMoney } from "../lib/utils";
@@ -203,6 +204,7 @@ onMounted(load);watch(()=>route.path,load);
      </section>
     </template>
     <template v-else-if="(page==='invoices'||page==='bills') && org"><FinancialDocumentsView :org-id="org.id" :currency="currency" :document-type="page==='invoices'?'invoice':'bill'" /></template>
+    <template v-else-if="page==='accounts' && org"><AccountsView :org-id="org.id" :role="org.role" /></template>
     <template v-else-if="page==='tax' && org"><TaxView :org-id="org.id" :currency="currency" /></template>
     <template v-else-if="(page==='income'||page==='expenses') && org"><BusinessEntriesView :org-id="org.id" :currency="currency" :kind="page==='income'?'income':'expense'" /></template>
     <template v-else-if="page==='banking' && org"><BankingView :org-id="org.id" :currency="currency" :role="org.role" /></template>
