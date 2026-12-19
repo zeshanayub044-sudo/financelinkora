@@ -291,7 +291,7 @@ onMounted(load);
       <h2>Payment history</h2>
       <div v-if="!payments.length" class="empty">No payments recorded.</div>
       <div v-else class="table-wrap"><table><thead><tr><th>Date</th><th>Amount</th><th>Reference</th><th>Approval status</th><th></th></tr></thead><tbody>
-        <tr v-for="payment in payments" :key="payment.id"><td>{{ payment.payment_date }}</td><td>{{ money(payment.amount) }}</td><td>{{ payment.reference || "—" }}</td><td>{{ journalStates[payment.journal_entry_id]?.status || "Pending" }}<span v-if="journalStates[payment.journal_entry_id]?.rejection_reason"> · {{ journalStates[payment.journal_entry_id].rejection_reason }}</span></td><td><button v-if="canManage && journalStates[payment.journal_entry_id]?.status==='draft' && journalStates[payment.journal_entry_id]?.rejection_reason && payment.created_by===currentUserId" class="secondary" @click="startPayment(payment)">Correct & resubmit</button></td></tr>
+        <tr v-for="payment in payments" :key="payment.id"><td>{{ payment.payment_date }}</td><td>{{ money(payment.amount) }}</td><td>{{ payment.reference || "—" }}</td><td>{{ journalStates[payment.journal_entry_id]?.status || "Pending" }}<span v-if="journalStates[payment.journal_entry_id]?.rejection_reason"> · {{ journalStates[payment.journal_entry_id].rejection_reason }}</span></td><td><button v-if="canManage && journalStates[payment.journal_entry_id]?.status==='rejected' && journalStates[payment.journal_entry_id]?.rejection_reason && payment.created_by===currentUserId" class="secondary" @click="startPayment(payment)">Correct & resubmit</button></td></tr>
       </tbody></table></div>
     </section>
   </template>
