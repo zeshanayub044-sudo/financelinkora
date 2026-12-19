@@ -11,6 +11,7 @@ import BankingView from "./BankingView.vue";
 import PayrollView from "./PayrollView.vue";
 import FixedAssetsView from "./FixedAssetsView.vue";
 import SettingsView from "./SettingsView.vue";
+import ReceiptAttachmentsView from "../components/ReceiptAttachmentsView.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
 import { formatMoney } from "../lib/utils";
@@ -186,6 +187,7 @@ onMounted(load);watch(()=>route.path,load);
        <button v-if="selectedEntry.status==='posted'&&!selectedEntry.reverses_id" class="danger-button" @click="workflowAction(selectedEntry.id,'reverse_journal_entry')">Reverse entry</button>
       </div>
      </section>
+     <ReceiptAttachmentsView :org-id="org.id" :entry-id="selectedEntry.id" :can-upload="['owner','administrator','accountant','finance_manager'].includes(org.role)" />
     </template>
     <template v-else-if="page==='approvals'">
      <section class="panel"><h2>Maker-checker workflow</h2><p class="muted">The database enforces separation of duties. A user cannot approve their own entry.</p>
