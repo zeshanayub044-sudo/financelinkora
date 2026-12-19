@@ -12,7 +12,10 @@ async function submit() {
  try {
   if (mode.value === "login") {
    const result = await supabase.auth.signInWithPassword({email:email.value,password:password.value});
-   if (result.error) throw result.error; await router.push("/dashboard");
+   if (result.error) throw result.error;
+   const requested = typeof route.query.redirect === "string" ? route.query.redirect : "";
+   const destination = requested.startsWith("/") && !requested.startsWith("//") ? requested : "/dashboard";
+   await router.push(destination);
   } else if (mode.value === "signup") {
    const result = await supabase.auth.signUp({email:email.value,password:password.value,options:{emailRedirectTo:location.origin+"/login"}});
    if (result.error) throw result.error;
