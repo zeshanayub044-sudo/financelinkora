@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import TaxView from "./TaxView.vue";
+import JournalDraftForm from "../components/JournalDraftForm.vue";
 import DataTable from "../components/DataTable.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
@@ -10,7 +11,7 @@ type Org = {id:string;name:string;base_currency:string;role:string};
 type Row = Record<string, any>;
 const route=useRoute(); const router=useRouter();
 const userEmail=ref(""); const userId=ref(""); const orgs=ref<Org[]>([]); const org=ref<Org|null>(null);
-const rows=ref<Row[]>([]); const accounts=ref<Row[]>([]); const metrics=ref<Row|null>(null);
+const rows=ref<Row[]>([]); const accounts=ref<Row[]>([]); const departments=ref<Row[]>([]); const projects=ref<Row[]>([]); const metrics=ref<Row|null>(null);
 const loading=ref(true); const error=ref(""); const notice=ref(""); const creating=ref(false);
 const orgName=ref(""); const ownerName=ref(""); const entryDate=ref(new Date().toISOString().slice(0,10));
 const entryDescription=ref(""); const debitAccount=ref(""); const creditAccount=ref(""); const amount=ref("");
@@ -51,6 +52,7 @@ async function load(){
   }else if(page.value==="accounts"||page.value==="journal-new"){
    const r=await supabase.from("accounts").select("id,code,name,type,normal_balance,is_active,reporting_class").eq("org_id",orgId).order("code");
    if(r.error)throw r.error;accounts.value=r.data||[];rows.value=accounts.value;
+   if(page.value==="journal-new"){const [d,p]=await Promise.all([supabase.from("departments").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code"),supabase.from("projects").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code")]);if(d.error)throw d.error;if(p.error)throw p.error;departments.value=d.data||[];projects.value=p.data||[];}
   }else if(page.value==="journal-entries"||page.value==="approvals"){
    let q=supabase.from("journal_entries").select("id,entry_no,entry_date,description,status,created_by,approved_by").eq("org_id",orgId).order("created_at",{ascending:false}).limit(200);
    if(page.value==="approvals")q=q.in("status",["draft","submitted","pending_approval","approved"]);
@@ -124,15 +126,7 @@ onMounted(load);watch(()=>route.path,load);
      <div class="metric-grid"><article class="metric"><span>Total income</span><strong>{{fmt(metrics?.income)}}</strong></article><article class="metric"><span>Total expenses</span><strong>{{fmt(metrics?.expenses)}}</strong></article><article class="metric"><span>Net result</span><strong>{{fmt(metrics?.profit)}}</strong></article><article class="metric"><span>Cash balance</span><strong>{{fmt(metrics?.cash_balance)}}</strong></article></div>
      <section class="panel"><div class="panel-heading"><h2>Recent journal entries</h2><RouterLink to="/journal-entries">View all</RouterLink></div><DataTable v-if="rows.length" :rows="rows" :columns="[['entry_no','Entry'],['entry_date','Date'],['description','Description'],['status','Status']]"/><p v-else class="empty">No journal entries yet. Create an entry to begin recording activity.</p></section>
     </template>
-    <template v-else-if="page==='journal-new'">
-     <section class="panel"><h2>Create journal draft</h2><p class="muted">The database validates organization access, account activity, balanced totals and period status.</p>
-      <form class="form-grid" @submit.prevent="createDraft"><label>Entry date<input v-model="entryDate" type="date" required /></label><label>Description<input v-model="entryDescription" required maxlength="500" /></label>
-       <label>Debit account<select v-model="debitAccount" required><option value="">Choose account</option><option v-for="a in accounts.filter(a=>a.is_active)" :key="a.id" :value="a.id">{{a.code}} · {{a.name}}</option></select></label>
-       <label>Credit account<select v-model="creditAccount" required><option value="">Choose account</option><option v-for="a in accounts.filter(a=>a.is_active)" :key="a.id" :value="a.id">{{a.code}} · {{a.name}}</option></select></label>
-       <label>Amount<input v-model="amount" inputmode="decimal" pattern="(?:0|[1-9][0-9]*)(?:\.[0-9]{1,4})?" required /></label><button class="primary">Save draft</button>
-      </form>
-     </section>
-    </template>
+    <template v-else-if="page==='journal-new'"><JournalDraftForm :org-id="org.id" :currency="currency" :accounts="accounts" :departments="departments" :projects="projects" /></template>
     <template v-else-if="page==='approvals'">
      <section class="panel"><h2>Maker-checker workflow</h2><p class="muted">The database enforces separation of duties. A user cannot approve their own entry.</p>
       <div v-for="r in rows" :key="r.id" class="workflow-row"><div><strong>{{r.entry_no||"Draft"}} · {{r.description}}</strong><p class="muted small">{{r.entry_date}} · {{r.status}}</p></div><div class="action-row">
