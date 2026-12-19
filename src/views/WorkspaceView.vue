@@ -15,6 +15,7 @@ import ReceiptAttachmentsView from "../components/ReceiptAttachmentsView.vue";
 import DimensionsView from "./DimensionsView.vue";
 import BudgetsView from "./BudgetsView.vue";
 import AccountsView from "./AccountsView.vue";
+import PartyView from "./PartyView.vue";
 import { supabase, configurationError } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
 import { formatMoney } from "../lib/utils";
@@ -108,7 +109,7 @@ async function load(){
    const r=await supabase.from("budgets").select("id,name,start_date,end_date,status,created_at").eq("org_id",orgId).order("created_at",{ascending:false});if(r.error)throw r.error;rows.value=r.data||[];
   }else if(page.value==="projects"||page.value==="departments"){
    const r=await supabase.from(page.value).select("*").eq("org_id",orgId).order("code");if(r.error)throw r.error;rows.value=r.data||[];
-  }else if(["tax","reports","statements","cash-flow","ratios","income","expenses","banking","payroll","fixed-assets","settings","projects","departments","budgets"].includes(page.value)){}else{notice.value="This module is being ported from the legacy interface. No sample financial data is displayed.";}
+  }else if(route.path.startsWith("/customers/")||route.path.startsWith("/suppliers/")||["tax","reports","statements","cash-flow","ratios","income","expenses","banking","payroll","fixed-assets","settings","projects","departments","budgets"].includes(page.value)){}else{notice.value="This module is being ported from the legacy interface. No sample financial data is displayed.";}
  }catch(e){error.value=e instanceof Error?e.message:"Unable to load this workspace.";}
  finally{loading.value=false;}
 }
@@ -205,6 +206,8 @@ onMounted(load);watch(()=>route.path,load);
     </template>
     <template v-else-if="(page==='invoices'||page==='bills') && org"><FinancialDocumentsView :org-id="org.id" :currency="currency" :document-type="page==='invoices'?'invoice':'bill'" /></template>
     <template v-else-if="page==='accounts' && org"><AccountsView :org-id="org.id" :role="org.role" /></template>
+    <template v-else-if="(page==='customers'||route.path.startsWith('/customers/')) && org"><PartyView :org-id="org.id" :currency="currency" :role="org.role" party-type="customer" :party-id="route.path.split('/').length>2?route.path.split('/').pop():undefined" /></template>
+    <template v-else-if="(page==='suppliers'||route.path.startsWith('/suppliers/')) && org"><PartyView :org-id="org.id" :currency="currency" :role="org.role" party-type="supplier" :party-id="route.path.split('/').length>2?route.path.split('/').pop():undefined" /></template>
     <template v-else-if="page==='tax' && org"><TaxView :org-id="org.id" :currency="currency" /></template>
     <template v-else-if="(page==='income'||page==='expenses') && org"><BusinessEntriesView :org-id="org.id" :currency="currency" :kind="page==='income'?'income':'expense'" /></template>
     <template v-else-if="page==='banking' && org"><BankingView :org-id="org.id" :currency="currency" :role="org.role" /></template>
