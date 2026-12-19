@@ -38,7 +38,7 @@ async function load(){
   runs.value=(r.data||[]).map((run:any)=>({...run,lines:(l.data||[]).filter((line:any)=>line.run_id===run.id)})) as Run[];
  }catch(e){error.value=e instanceof Error?e.message:"Unable to load payroll data.";}finally{loading.value=false;}
 }
-async function action(fn:()=>Promise<any>,success:string){
+async function action(fn:()=>any,success:string){
  if(!supabase)return;busy.value=true;error.value="";notice.value="";
  try{const r=await fn();if(r.error)throw r.error;notice.value=success;await load();}
  catch(e){error.value=e instanceof Error?e.message:"Payroll operation failed.";}finally{busy.value=false;}
