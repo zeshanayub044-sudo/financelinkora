@@ -17,23 +17,24 @@ const file=ref<File|null>(null);const csvRows=ref<BankStatementCsvRow[]>([]);con
 const canManage=computed(()=>["owner","administrator","accountant","finance_manager"].includes(props.role));
 const cashAccounts=computed(()=>accounts.value.filter(a=>a.is_active&&a.type==="asset"&&(a.reporting_class==="cash"||a.reporting_class==="bank")));
 const offsetAccounts=computed(()=>accounts.value.filter(a=>a.is_active&&!(a.type==="asset"&&(a.reporting_class==="cash"||a.reporting_class==="bank"))));
+function money(v:string){return formatMoney(v,props.currency);}
 function validAmount(v:string){return /^(?:0|[1-9]\d{0,15})(?:\.\d{1,4})?$/.test(v)&&/[1-9]/.test(v);}
 async function load(){
- if(!supabase)return;loading.value=true;error.value="";
+ if(!supabase)return;const client=supabase;loading.value=true;error.value="";
  try{
   const [a,e,i]=await Promise.all([
-   supabase.from("accounts").select("id,code,name,type,reporting_class,is_active").eq("org_id",props.orgId).order("code"),
-   supabase.from("journal_entries").select("id,entry_no,entry_date,description,reference,status,entry_kind").eq("org_id",props.orgId).in("entry_kind",["bank_transfer","bank_deposit","bank_withdrawal"]).order("created_at",{ascending:false}).limit(100),
-   supabase.from("bank_statement_imports").select("id,account_id,file_name,statement_start_date,statement_end_date,opening_balance,closing_balance,created_at").eq("org_id",props.orgId).order("created_at",{ascending:false}).limit(20)
+   client.from("accounts").select("id,code,name,type,reporting_class,is_active").eq("org_id",props.orgId).order("code"),
+   client.from("journal_entries").select("id,entry_no,entry_date,description,reference,status,entry_kind").eq("org_id",props.orgId).in("entry_kind",["bank_transfer","bank_deposit","bank_withdrawal"]).order("created_at",{ascending:false}).limit(100),
+   client.from("bank_statement_imports").select("id,account_id,file_name,statement_start_date,statement_end_date,opening_balance,closing_balance,created_at").eq("org_id",props.orgId).order("created_at",{ascending:false}).limit(20)
   ]);
   if(a.error)throw a.error;if(e.error)throw e.error;if(i.error)throw i.error;accounts.value=(a.data||[]) as Account[];entries.value=e.data||[];imports.value=(i.data||[]) as StatementImport[];
   const ids=imports.value.map(x=>x.id);
   const [rows,cands]=await Promise.all([
-   ids.length?supabase.from("bank_statement_rows_exact").select("id,import_id,account_id,row_number,transaction_date,description,reference,amount,matched_journal_line_id").eq("org_id",props.orgId).in("import_id",ids).order("transaction_date",{ascending:false}):Promise.resolve({data:[],error:null}),
-   ids.length?supabase.from("bank_reconciliation_candidates").select("journal_line_id,account_id,entry_no,entry_date,description,memo,amount,matched_statement_row_id").eq("org_id",props.orgId):Promise.resolve({data:[],error:null})
+   ids.length?client.from("bank_statement_rows_exact").select("id,import_id,account_id,row_number,transaction_date,description,reference,amount,matched_journal_line_id").eq("org_id",props.orgId).in("import_id",ids).order("transaction_date",{ascending:false}):Promise.resolve({data:[],error:null}),
+   ids.length?client.from("bank_reconciliation_candidates").select("journal_line_id,account_id,entry_no,entry_date,description,memo,amount,matched_statement_row_id").eq("org_id",props.orgId):Promise.resolve({data:[],error:null})
   ]);
   if(rows.error)throw rows.error;if(cands.error)throw cands.error;statementRows.value=(rows.data||[]) as StatementRow[];candidates.value=(cands.data||[]) as Candidate[];
-  const result=await Promise.all(imports.value.map(async x=>{const r=await supabase.rpc("bank_reconciliation_report_exact",{p_import:x.id});return [x.id,r.error?{error:r.error.message}:r.data?.[0]||null] as const;}));
+  const result=await Promise.all(imports.value.map(async x=>{const r=await client.rpc("bank_reconciliation_report_exact",{p_import:x.id});return [x.id,r.error?{error:r.error.message}:r.data?.[0]||null] as const;}));
   reports.value=Object.fromEntries(result);
  }catch(e){error.value=e instanceof Error?e.message:"Unable to load banking records.";}finally{loading.value=false;}
 }
