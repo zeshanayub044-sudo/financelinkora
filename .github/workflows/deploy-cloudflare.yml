@@ -45,6 +45,12 @@ jobs:
       - name: Install locked project dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Verify application types, tests, and lint
+        run: |
+          pnpm typecheck
+          pnpm test
+          pnpm lint
+
       - name: Add Cloudflare deployment adapter for this build
         run: pnpm add --save-dev @opennextjs/cloudflare@latest wrangler@latest
 
@@ -56,4 +62,5 @@ jobs:
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           pnpm exec opennextjs-cloudflare build
+          pnpm exec wrangler deploy --dry-run
           pnpm exec wrangler deploy
