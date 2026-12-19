@@ -6,7 +6,8 @@ import { formatMoney } from "../lib/utils";
 type Account={id:string;code:string;name:string;type:string;reporting_class:string|null;is_active:boolean};
 type Template={id:string;name:string;frequency:string;next_date:string;end_date:string|null;amount:string;description:string;is_active:boolean};
 type Occurrence={template_id:string;scheduled_date:string;journal_entry_id:string;entry_no:string|null;status:string};
-const props=defineProps<{orgId:string;currency:string;kind:"income"|"expense"}>();
+const props=defineProps<{orgId:string;currency:string;kind:"income"|"expense";role:string}>();
+const canManage=computed(()=>["owner","administrator","accountant","finance_manager"].includes(props.role));
 const router=useRouter();
 const accounts=ref<Account[]>([]);const entries=ref<any[]>([]);const templates=ref<Template[]>([]);const occurrences=ref<Occurrence[]>([]);
 const loading=ref(true);const busy=ref(false);const error=ref("");const notice=ref("");
@@ -66,7 +67,7 @@ async function toggle(t:Template){
 onMounted(load);watch(()=>[props.orgId,props.kind],load);
 </script>
 <template>
- <section class="panel">
+ <section v-if="canManage" class="panel">
   <h2>Record {{title.toLowerCase()}}</h2>
   <p class="muted small">This creates an unposted journal draft. Approval and posting remain controlled by the maker-checker workflow.</p>
   <form class="form-grid" @submit.prevent="createEntry">
@@ -82,7 +83,7 @@ onMounted(load);watch(()=>[props.orgId,props.kind],load);
  <section class="panel"><h2>{{title}} history</h2><div v-if="loading" class="empty">Loading…</div><div v-else-if="!entries.length" class="empty">No {{title.toLowerCase()}} entries yet.</div><div v-else class="table-wrap"><table><thead><tr><th>Entry</th><th>Date</th><th>Description</th><th>Reference</th><th>Status</th></tr></thead><tbody><tr v-for="e in entries" :key="e.id"><td><RouterLink :to="'/journal-entries/'+e.id">{{e.entry_no||"Draft"}}</RouterLink></td><td>{{e.entry_date}}</td><td>{{e.description}}</td><td>{{e.reference||"—"}}</td><td>{{e.status}}</td></tr></tbody></table></div></section>
  <section class="panel">
   <h2>Recurring {{title.toLowerCase()}} schedules</h2><p class="muted small">Schedules never auto-post. Generate creates a journal draft for review.</p>
-  <form class="form-grid" @submit.prevent="createSchedule">
+  <form v-if="canManage" class="form-grid" @submit.prevent="createSchedule">
    <label>Schedule name<input v-model="scheduleName" required minlength="2" maxlength="200"></label>
    <label>Amount ({{currency}})<input v-model="scheduleAmount" required inputmode="decimal"></label>
    <label>Frequency<select v-model="frequency"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annually">Annually</option></select></label>
@@ -94,7 +95,7 @@ onMounted(load);watch(()=>[props.orgId,props.kind],load);
    <label class="wide">Journal description<input v-model="scheduleDescription" required minlength="2" maxlength="500"></label>
    <button class="primary" :disabled="busy||!categoryAccounts.length||!cashAccounts.length">Save schedule</button>
   </form>
-  <div v-if="templates.length" class="table-wrap" style="margin-top:16px"><table><thead><tr><th>Schedule</th><th>Frequency / next date</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody><tr v-for="t in templates" :key="t.id"><td>{{t.name}}<small class="muted">{{t.description}}</small></td><td>{{t.frequency}} · {{t.next_date}}</td><td>{{money(t.amount)}}</td><td>{{t.is_active?"Active":"Paused"}}</td><td><div class="action-row"><button v-if="t.is_active" class="secondary" :disabled="busy" @click="generate(t)">Generate draft</button><button class="secondary" :disabled="busy" @click="toggle(t)">{{t.is_active?"Pause":"Resume"}}</button></div></td></tr></tbody></table></div>
+  <div v-if="templates.length" class="table-wrap" style="margin-top:16px"><table><thead><tr><th>Schedule</th><th>Frequency / next date</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody><tr v-for="t in templates" :key="t.id"><td>{{t.name}}<small class="muted">{{t.description}}</small></td><td>{{t.frequency}} · {{t.next_date}}</td><td>{{money(t.amount)}}</td><td>{{t.is_active?"Active":"Paused"}}</td><td><div class="action-row"><button v-if="canManage&&t.is_active" class="secondary" :disabled="busy" @click="generate(t)">Generate draft</button><button v-if="canManage" class="secondary" :disabled="busy" @click="toggle(t)">{{t.is_active?"Pause":"Resume"}}</button></div></td></tr></tbody></table></div>
   <p v-else class="empty">No recurring schedules configured.</p>
  </section>
  <section v-if="occurrences.length" class="panel"><h2>Generated occurrences</h2><div class="table-wrap"><table><thead><tr><th>Scheduled date</th><th>Journal</th><th>Status</th></tr></thead><tbody><tr v-for="o in occurrences" :key="o.journal_entry_id"><td>{{o.scheduled_date}}</td><td><RouterLink :to="'/journal-entries/'+o.journal_entry_id">{{o.entry_no||"Open draft"}}</RouterLink></td><td>{{o.status}}</td></tr></tbody></table></div></section>
