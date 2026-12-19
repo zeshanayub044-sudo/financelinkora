@@ -3,7 +3,7 @@ import { computed, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import { supabase } from "../lib/vue-supabase";
 import { isPositiveAmount, journalLinesBalance } from "../lib/vue-accounting";
-import { formatMoney } from "../lib/utils";
+import { formatMoney, sumDecimals, negateDecimal } from "../lib/utils";
 type Account={id:string;code:string;name:string;type:string};
 type Dimension={id:string;code:string;name:string};
 type Line={account_id:string;department_id:string;project_id:string;memo:string;debit:string;credit:string};
@@ -16,7 +16,7 @@ function blank():Line{return {account_id:"",department_id:"",project_id:"",memo:
 const lines=ref<Line[]>(props.initialLines?.length?props.initialLines.map(l=>({account_id:l.account_id,department_id:l.department_id??"",project_id:l.project_id??"",memo:l.memo??"",debit:String(l.debit),credit:String(l.credit)})):[blank(),blank()]);
 const busy=ref(false);const error=ref("");const notice=ref("");
 const selectableAccounts=computed(()=>form.entry_kind==="opening_balance"?props.accounts.filter(a=>["asset","liability","equity"].includes(a.type)):form.entry_kind==="income"?props.accounts.filter(a=>["asset","revenue"].includes(a.type)):form.entry_kind==="expense"?props.accounts.filter(a=>["asset","expense"].includes(a.type)):form.entry_kind==="bank_transfer"?props.accounts.filter(a=>a.type==="asset"):props.accounts);
-const debit=computed(()=>lines.value.reduce((n,l)=>n+Number(l.debit||0),0));const credit=computed(()=>lines.value.reduce((n,l)=>n+Number(l.credit||0),0));const balanced=computed(()=>journalLinesBalance(lines.value));
+const debit=computed(()=>sumDecimals(lines.value.map(l=>l.debit||"0")));const credit=computed(()=>sumDecimals(lines.value.map(l=>l.credit||"0")));const difference=computed(()=>sumDecimals([debit.value,negateDecimal(credit.value)]));const balanced=computed(()=>journalLinesBalance(lines.value));
 function updateKind(){for(const l of lines.value)l.account_id="";}
 async function save(){
  error.value="";notice.value="";if(!supabase){error.value="Supabase is not configured.";return;}
@@ -59,7 +59,7 @@ async function save(){
     <td><select v-model="line.project_id"><option value="">No project</option><option v-for="p in projects" :key="p.id" :value="p.id">{{p.code}} · {{p.name}}</option></select></td>
     <td><input v-model="line.memo" maxlength="500" placeholder="Memo" /></td><td><input v-model="line.debit" inputmode="decimal" /></td><td><input v-model="line.credit" inputmode="decimal" /></td><td><button type="button" class="secondary" :disabled="lines.length===1" @click="lines.splice(i,1)">Remove</button></td>
    </tr></tbody></table></div>
-   <div class="wide totals-row"><span>Total debit: {{formatMoney(String(debit),form.currency)}}</span><span>Total credit: {{formatMoney(String(credit),form.currency)}}</span><strong :class="balanced?'good-text':'warn-text'">{{balanced?"Balanced":"Difference: "+formatMoney(String(Math.abs(debit-credit)),form.currency)}}</strong></div>
+   <div class="wide totals-row"><span>Total debit: {{formatMoney(debit,form.currency)}}</span><span>Total credit: {{formatMoney(credit,form.currency)}}</span><strong :class="balanced?'good-text':'warn-text'">{{balanced?"Balanced":"Difference: "+formatMoney(difference,form.currency)}}</strong></div>
    <div class="wide action-row"><button type="button" class="secondary" @click="lines.push(blank())">Add line</button><button class="primary" :disabled="busy">{{busy?"Saving…":entryId?"Save draft changes":"Save draft"}}</button></div>
    <p v-if="error" class="alert error wide" role="alert">{{error}}</p><p v-if="notice" class="alert info wide" role="status">{{notice}}</p>
   </form>
