@@ -22,18 +22,18 @@ describe("Supabase request proxy project guard",()=>{
   expect(response.status).toBe(200);
  });
  it("checks claims against the exact approved Linkora project",async()=>{
-  process.env.NEXT_PUBLIC_SUPABASE_URL="https://jztejhppiepczvqiebik.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_URL="https://fisndfcdwkwnngbimvsb.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="sb_publishable_test";
   mocks.createServerClient.mockReturnValue({auth:{getClaims:async()=>({data:{claims:null}})}});
   const response=await updateSession(new NextRequest("http://localhost:3000/dashboard?period=2026-01"));
   expect(mocks.createServerClient).toHaveBeenCalledOnce();
-  expect(mocks.createServerClient.mock.calls[0]?.[0]).toBe("https://jztejhppiepczvqiebik.supabase.co");
+  expect(mocks.createServerClient.mock.calls[0]?.[0]).toBe("https://fisndfcdwkwnngbimvsb.supabase.co");
   expect(response.status).toBe(307);
   expect(response.headers.get("location")).toContain("/login");
   expect(new URL(response.headers.get("location")!).searchParams.get("next")).toBe("/dashboard?period=2026-01");
  });
  it("allows signed-out visitors to reach registration",async()=>{
-  process.env.NEXT_PUBLIC_SUPABASE_URL="https://jztejhppiepczvqiebik.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_URL="https://fisndfcdwkwnngbimvsb.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="sb_publishable_test";
   mocks.createServerClient.mockReturnValue({auth:{getClaims:async()=>({data:{claims:null}})}});
   const response=await updateSession(new NextRequest("http://localhost:3000/signup"));
