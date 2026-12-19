@@ -3,11 +3,12 @@ import { computed, onMounted, ref, watch } from "vue";
 import { supabase } from "../lib/vue-supabase";
 import { formatMoney } from "../lib/utils";
 
-type Props = { orgId: string; currency: string; documentType: "invoice" | "bill" };
+type Props = { orgId: string; currency: string; documentType: "invoice" | "bill"; role:string };
 type Row = Record<string, any>;
 type DraftLine = { account_id: string; description: string; amount: string; tax_code_id: string };
 const props = defineProps<Props>();
 const isInvoice = computed(() => props.documentType === "invoice");
+const canManage = computed(() => ["owner","administrator","accountant","finance_manager"].includes(props.role));
 const partyLabel = computed(() => isInvoice.value ? "Customer" : "Supplier");
 const lineLabel = computed(() => isInvoice.value ? "Revenue account" : "Expense account");
 const controlLabel = computed(() => isInvoice.value ? "Accounts receivable" : "Accounts payable");
@@ -214,7 +215,7 @@ onMounted(load);
     <section class="panel">
       <div class="panel-heading">
         <div><h2>{{ isInvoice ? "Sales invoices" : "Supplier bills" }}</h2><p class="muted">Draft, submit for approval, track balances and record payments.</p></div>
-        <button class="primary" @click="startNew">Create {{ isInvoice ? "invoice" : "bill" }}</button>
+        <button v-if="canManage" class="primary" @click="startNew">Create {{ isInvoice ? "invoice" : "bill" }}</button>
       </div>
       <div v-if="!docs.length" class="empty">No {{ isInvoice ? "invoices" : "bills" }} yet. Create the first draft to get started.</div>
       <div v-else class="table-wrap">
@@ -222,7 +223,7 @@ onMounted(load);
           <tbody><tr v-for="doc in docs" :key="doc.id">
             <td><strong>{{ doc.document_number }}</strong></td><td>{{ parties.find(p => p.id === doc.party_id)?.name || "—" }}</td>
             <td>{{ doc.issue_date }}</td><td>{{ doc.due_date }}</td><td>{{ money(doc.total) }}</td><td>{{ money(doc.outstanding) }}</td><td>{{ collectionLabel(doc) }}</td>
-            <td><div class="action-row"><button class="secondary" @click="openDetail(doc)">View</button><button v-if="doc.status === 'draft'" class="secondary" @click="editDocument(doc)">Edit</button><button v-if="doc.status === 'draft'" class="primary" :disabled="saving" @click="submitDocument(doc)">Submit</button></div></td>
+            <td><div class="action-row"><button class="secondary" @click="openDetail(doc)">View</button><button v-if="canManage && doc.status === 'draft' && doc.created_by === currentUserId" class="secondary" @click="editDocument(doc)">Edit</button><button v-if="canManage && doc.status === 'draft' && doc.created_by === currentUserId" class="primary" :disabled="saving" @click="submitDocument(doc)">Submit</button></div></td>
           </tr></tbody>
         </table>
       </div>
@@ -257,7 +258,7 @@ onMounted(load);
       <div class="totals-row" style="margin-top:14px"><span>Subtotal: <strong>{{ money(basePreview) }}</strong></span><span>Estimated total incl. tax: <strong>{{ money(grossPreview) }}</strong></span></div>
       <div v-if="!partyOptions.length" class="alert info" style="margin-top:16px">No active {{ partyLabel.toLowerCase() }} found. Add one below.</div>
       <div style="margin-top:18px">
-        <button class="secondary" @click="showPartyForm=!showPartyForm">{{ showPartyForm ? "Close" : "＋ Add " + partyLabel.toLowerCase() }}</button>
+        <button v-if="canManage" class="secondary" @click="showPartyForm=!showPartyForm">{{ showPartyForm ? "Close" : "＋ Add " + partyLabel.toLowerCase() }}</button>
         <form v-if="showPartyForm" class="form-grid" @submit.prevent="createParty">
           <label>Name<input v-model="newPartyName" required /></label><label>Email<input v-model="newPartyEmail" type="email" /></label><label>Phone<input v-model="newPartyPhone" /></label><button class="primary" :disabled="saving">Save {{ partyLabel.toLowerCase() }}</button>
         </form>
@@ -272,9 +273,9 @@ onMounted(load);
       <h2>Document lines</h2>
       <div class="table-wrap"><table><thead><tr><th>Description</th><th>Amount</th><th>Tax</th><th>Line total</th></tr></thead><tbody><tr v-for="line in detailLines" :key="line.id"><td>{{ line.description }}</td><td>{{ money(line.amount) }}</td><td>{{ money(line.tax_amount) }}</td><td>{{ money(Number(line.amount)+Number(line.tax_amount)) }}</td></tr></tbody></table></div>
       <div class="action-row" style="margin-top:18px">
-        <button v-if="selected.status==='draft'" class="secondary" @click="editDocument(selected)">Edit draft</button>
-        <button v-if="selected.status==='draft'" class="primary" :disabled="saving" @click="submitDocument(selected)">Submit for approval</button>
-        <button v-if="selected.status==='issued' && outstanding>0" class="primary" @click="startPayment()">Record payment</button>
+        <button v-if="canManage && selected.status==='draft' && selected.created_by===currentUserId" class="secondary" @click="editDocument(selected)">Edit draft</button>
+        <button v-if="canManage && selected.status==='draft' && selected.created_by===currentUserId" class="primary" :disabled="saving" @click="submitDocument(selected)">Submit for approval</button>
+        <button v-if="canManage && selected.status==='issued' && outstanding>0" class="primary" @click="startPayment()">Record payment</button>
       </div>
     </section>
     <section v-if="correctionPaymentId || (selected.status==='issued' && outstanding>0 && paymentAmount)" class="panel">
@@ -290,7 +291,7 @@ onMounted(load);
       <h2>Payment history</h2>
       <div v-if="!payments.length" class="empty">No payments recorded.</div>
       <div v-else class="table-wrap"><table><thead><tr><th>Date</th><th>Amount</th><th>Reference</th><th>Approval status</th><th></th></tr></thead><tbody>
-        <tr v-for="payment in payments" :key="payment.id"><td>{{ payment.payment_date }}</td><td>{{ money(payment.amount) }}</td><td>{{ payment.reference || "—" }}</td><td>{{ journalStates[payment.journal_entry_id]?.status || "Pending" }}<span v-if="journalStates[payment.journal_entry_id]?.rejection_reason"> · {{ journalStates[payment.journal_entry_id].rejection_reason }}</span></td><td><button v-if="journalStates[payment.journal_entry_id]?.status==='draft' && journalStates[payment.journal_entry_id]?.rejection_reason && payment.created_by===currentUserId" class="secondary" @click="startPayment(payment)">Correct & resubmit</button></td></tr>
+        <tr v-for="payment in payments" :key="payment.id"><td>{{ payment.payment_date }}</td><td>{{ money(payment.amount) }}</td><td>{{ payment.reference || "—" }}</td><td>{{ journalStates[payment.journal_entry_id]?.status || "Pending" }}<span v-if="journalStates[payment.journal_entry_id]?.rejection_reason"> · {{ journalStates[payment.journal_entry_id].rejection_reason }}</span></td><td><button v-if="canManage && journalStates[payment.journal_entry_id]?.status==='draft' && journalStates[payment.journal_entry_id]?.rejection_reason && payment.created_by===currentUserId" class="secondary" @click="startPayment(payment)">Correct & resubmit</button></td></tr>
       </tbody></table></div>
     </section>
   </template>
