@@ -10,3 +10,17 @@
 .form-grid .wide{grid-column:1/-1}.form-grid label small{font-size:9px;font-weight:400;color:var(--muted)}.totals-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:18px;padding:12px;background:#f8fafd;border-radius:8px;font-size:11px;color:#526176}.good-text{color:#067647}.warn-text{color:#b7791f}.form-grid .table-wrap{min-width:0}.form-grid .table-wrap input,.form-grid .table-wrap select{min-width:120px;padding:8px;font-size:11px}.form-grid .table-wrap td{padding:7px}.form-grid .table-wrap th{padding:9px 7px}
 
 .detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:20px 0}.detail-grid span{display:block;color:var(--muted);font-size:10px;margin-bottom:5px}.detail-grid strong{font-size:12px;overflow-wrap:anywhere}@media(max-width:700px){.detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.cash-overview{position:sticky;top:66px;z-index:4;margin:0;padding:18px 36px 15px;background:linear-gradient(120deg,#0b1e3d,#153968);color:#fff;box-shadow:0 8px 22px #0b1e3d16}
+.cash-overview-head{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.cash-overview-head>div:first-child>strong{display:block;font:700 19px Manrope,sans-serif;margin:3px 0}
+.cash-overview-head>div:first-child>span{display:block;color:#b9c9dc;font-size:10px}
+.cash-overview .eyebrow{color:#7dd3fc}
+.cash-total{text-align:right}
+.cash-total small,.cash-overview-stats small{display:block;color:#b9c9dc;font-size:10px;font-weight:600}
+.cash-total strong{display:block;font:800 26px Manrope,sans-serif;margin-top:3px;color:#fff}
+.cash-overview-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:15px}
+.cash-overview-stats>div{border-left:2px solid #06b6d4;padding:3px 0 3px 12px}
+.cash-overview-stats strong{display:block;font:700 15px Manrope,sans-serif;margin-top:5px;color:#fff;overflow-wrap:anywhere}
+.cash-overview-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid #ffffff24;color:#c3d2e4;font-size:10px}
+@media(max-width:700px){.cash-overview{top:54px;padding:14px 14px 12px}.cash-overview-head>div:first-child>strong{font-size:16px}.cash-total strong{font-size:20px}.cash-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cash-overview-stats strong{font-size:13px}.cash-overview-foot{font-size:9px}}
