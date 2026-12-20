@@ -79,7 +79,7 @@ async function load(){
   if(page.value==="dashboard"){
    const r=await supabase.from("journal_entries").select("id,entry_no,entry_date,description,status").eq("org_id",orgId).order("created_at",{ascending:false}).limit(5);
    if(r.error)throw r.error;rows.value=r.data||[];
-else if(page.value==="accounts"||page.value==="journal-new"){
+  }else if(page.value==="accounts"||page.value==="journal-new"){
    const r=await supabase.from("accounts").select("id,code,name,type,normal_balance,is_active,reporting_class").eq("org_id",orgId).order("code");
    if(r.error)throw r.error;accounts.value=(r.data||[]) as AccountOption[];rows.value=accounts.value;
    if(page.value==="journal-new"){const [d,p]=await Promise.all([supabase.from("departments").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code"),supabase.from("projects").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code")]);if(d.error)throw d.error;if(p.error)throw p.error;departments.value=(d.data||[]) as DimensionOption[];projects.value=(p.data||[]) as DimensionOption[];}
