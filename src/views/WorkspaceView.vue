@@ -39,7 +39,7 @@ const title=computed(()=>route.path.startsWith("/customers/")?"Customer details"
 const canCreateJournal=computed(()=>["owner","administrator","accountant","finance_manager"].includes(org.value?.role??""));
 const canReviewJournal=computed(()=>["owner","administrator","finance_manager","approver"].includes(org.value?.role??""));
 const canPostJournal=computed(()=>["owner","administrator","accountant","finance_manager"].includes(org.value?.role??""));
-const nav=[{group:"Workspace",links:[["Overview","/dashboard"],["Chart of accounts","/accounts"],["Journal entries","/journal-entries"],["General ledger","/ledger"],["Trial balance","/trial-balance"],["Accounting periods","/periods"],["Approvals","/approvals"],["Audit log","/audit-logs"]]},{group:"Modules",links:[["Income","/income"],["Expenses","/expenses"],["Banking","/banking"],["Customers","/customers"],["Suppliers","/suppliers"],["Invoices","/invoices"],["Bills","/bills"],["Payments","/payments"],["Budgets","/budgets"],["Cash flow","/cash-flow"],["Statements","/statements"],["Projects","/projects"],["Departments","/departments"],["Fixed assets","/fixed-assets"],["Tax","/tax"],["Payroll","/payroll"],["Reports","/reports"],["Settings","/settings"]]}];
+const nav=[{group:"My Money",links:[["Overview","/dashboard"],["Income","/income"],["Expenses","/expenses"],["Banking","/banking"],["Payments","/payments"]]},{group:"Account",links:[["Settings","/settings"]]}];
 const visibleNav=computed(()=>{const role=org.value?.role??"";const restricted:Record<string,string[]>={"/settings":["owner","administrator"],"/payroll":["owner","administrator","finance_manager","accountant","approver","auditor"],"/audit-logs":["owner","administrator","auditor"],"/approvals":["owner","administrator","finance_manager","accountant","approver"],"/accounts":["owner","administrator","accountant","finance_manager"],"/budgets":["owner","administrator","accountant","finance_manager","approver","auditor"],"/banking":["owner","administrator","accountant","finance_manager","auditor","viewer"]};return nav.map(group=>({...group,links:group.links.filter(link=>!restricted[link[1]]||restricted[link[1]].includes(role))})).filter(group=>group.links.length>0);});
 const columns=computed(()=>{
  if(page.value==="accounts")return [["code","Code"],["name","Account"],["type","Type"],["normal_balance","Normal balance"],["is_active","Active"]];
@@ -67,21 +67,19 @@ async function load(){
  org.value=orgs.value.find(o=>o.id===saved)||orgs.value[0];localStorage.setItem("linkora_org",org.value.id);
  const orgId=org.value.id;
  try{
+  const [summaryResult,dailyResult,cashAccountsResult]=await Promise.all([
+   supabase.rpc("financial_summary_exact",{p_org:orgId,p_from:"0001-01-01",p_to:today(),p_as_of:today()}),
+   supabase.rpc("financial_summary_exact",{p_org:orgId,p_from:today(),p_to:today(),p_as_of:today()}),
+   supabase.from("accounts").select("id").eq("org_id",orgId).in("reporting_class",["cash","bank"])
+  ]);
+  if(summaryResult.error)throw summaryResult.error;if(dailyResult.error)throw dailyResult.error;if(cashAccountsResult.error)throw cashAccountsResult.error;
+  metrics.value=summaryResult.data?.[0]||null;dailyMetrics.value=dailyResult.data?.[0]||null;
+  const cashAccountIds=(cashAccountsResult.data||[]).map((a:any)=>a.id);
+  if(cashAccountIds.length){const activity=await supabase.from("ledger_exact").select("account_id,account_name,entry_no,entry_date,description,debit,credit").eq("org_id",orgId).eq("entry_date",today()).in("account_id",cashAccountIds).order("entry_no",{ascending:false}).limit(8);if(activity.error)throw activity.error;cashActivity.value=activity.data||[];}
   if(page.value==="dashboard"){
-   const results=await Promise.all([
-    supabase.rpc("financial_summary_exact",{p_org:orgId,p_from:"0001-01-01",p_to:today(),p_as_of:today()}),
-    supabase.rpc("financial_summary_exact",{p_org:orgId,p_from:today(),p_to:today(),p_as_of:today()}),
-    supabase.from("journal_entries").select("id,entry_no,entry_date,description,status").eq("org_id",orgId).order("created_at",{ascending:false}).limit(8),
-    supabase.from("accounts").select("id").eq("org_id",orgId).in("reporting_class",["cash","bank"])
-   ]);
-   for(const result of results)if(result.error)throw result.error;
-   metrics.value=results[0].data?.[0]||null;dailyMetrics.value=results[1].data?.[0]||null;rows.value=results[2].data||[];
-   const cashAccountIds=(results[3].data||[]).map((a:any)=>a.id);
-   if(cashAccountIds.length){
-    const activity=await supabase.from("ledger_exact").select("account_id,account_name,entry_no,entry_date,description,debit,credit").eq("org_id",orgId).eq("entry_date",today()).in("account_id",cashAccountIds).order("entry_no",{ascending:false}).limit(12);
-    if(activity.error)throw activity.error;cashActivity.value=activity.data||[];
-   }
-  }else if(page.value==="accounts"||page.value==="journal-new"){
+   const r=await supabase.from("journal_entries").select("id,entry_no,entry_date,description,status").eq("org_id",orgId).order("created_at",{ascending:false}).limit(5);
+   if(r.error)throw r.error;rows.value=r.data||[];
+else if(page.value==="accounts"||page.value==="journal-new"){
    const r=await supabase.from("accounts").select("id,code,name,type,normal_balance,is_active,reporting_class").eq("org_id",orgId).order("code");
    if(r.error)throw r.error;accounts.value=(r.data||[]) as AccountOption[];rows.value=accounts.value;
    if(page.value==="journal-new"){const [d,p]=await Promise.all([supabase.from("departments").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code"),supabase.from("projects").select("id,code,name").eq("org_id",orgId).eq("is_active",true).order("code")]);if(d.error)throw d.error;if(p.error)throw p.error;departments.value=(d.data||[]) as DimensionOption[];projects.value=(p.data||[]) as DimensionOption[];}
@@ -167,36 +165,16 @@ onMounted(load);watch(()=>route.path,load);
    <div class="sidebar-bottom"><span class="user-email">{{userEmail}}</span><button class="nav-button" @click="signOut">Sign out</button></div>
   </aside>
   <main class="main-area">
-   <header class="topbar"><div><span class="muted small">Workspace / </span><strong>{{title}}</strong></div><span class="user-chip">{{userEmail}}</span></header>
+   <header class="topbar"><div><span class="muted small">Personal finance / </span><strong>{{title}}</strong></div><span class="user-chip">{{userEmail}}</span></header>
+   <section v-if="org && !loading" class="cash-overview"><div class="cash-overview-head"><div><p class="eyebrow">YOUR MONEY</p><strong>Cash overview</strong><span>{{org.name}} · {{today()}}</span></div><div class="cash-total"><small>Available cash & bank</small><strong>{{fmt(Number(metrics?.cash_balance||0)+Number(metrics?.bank_balance||0))}}</strong></div></div><div class="cash-overview-stats"><div><small>Total received</small><strong>{{fmt(metrics?.income)}}</strong></div><div><small>Total spent</small><strong>{{fmt(metrics?.expenses)}}</strong></div><div><small>Today in</small><strong>{{fmt(dailyMetrics?.income)}}</strong></div><div><small>Today out</small><strong>{{fmt(dailyMetrics?.expenses)}}</strong></div></div><div class="cash-overview-foot"><span>Cash {{fmt(metrics?.cash_balance)}} · Bank {{fmt(metrics?.bank_balance)}}</span><span v-if="cashActivity.length">{{cashActivity.length}} cash/bank movements today</span><span v-else>No cash/bank movement today</span></div></section>
    <div class="content">
     <div class="page-heading"><div><p class="eyebrow">{{org?.name||"WORKSPACE SETUP"}}</p><h1>{{title}}</h1><p class="muted">Accounting and financial operations workspace.</p></div><RouterLink v-if="page==='journal-entries'&&canCreateJournal" class="primary button-link" to="/journal-entries/new">New journal entry</RouterLink></div>
     <div v-if="error" class="alert error" role="alert">{{error}}</div><div v-if="notice" class="alert info">{{notice}}</div>
     <section v-if="loading" class="panel">Loading secure workspace…</section>
     <section v-else-if="!org" class="panel setup-panel"><h2>Create your organization</h2><p class="muted">The secured database function creates the organization, owner membership and starter chart of accounts.</p><form class="form-grid" @submit.prevent="createOrg"><label>Organization name<input v-model="orgName" required /></label><label>Your name<input v-model="ownerName" required /></label><button class="primary" :disabled="creating">{{creating?"Creating…":"Create organization"}}</button></form></section>
     <template v-else-if="page==='dashboard'">
-     <div class="metric-grid">
-      <article class="metric"><span>Total income · all time</span><strong>{{fmt(metrics?.income)}}</strong></article>
-      <article class="metric"><span>Total expenses · all time</span><strong>{{fmt(metrics?.expenses)}}</strong></article>
-      <article class="metric"><span>Net result</span><strong>{{fmt(metrics?.profit)}}</strong></article>
-      <article class="metric"><span>Cash in hand</span><strong>{{fmt(metrics?.cash_balance)}}</strong></article>
-      <article class="metric"><span>Bank balance</span><strong>{{fmt(metrics?.bank_balance)}}</strong></article>
-      <article class="metric"><span>Receivables</span><strong>{{fmt(metrics?.accounts_receivable)}}</strong></article>
-      <article class="metric"><span>Payables</span><strong>{{fmt(metrics?.accounts_payable)}}</strong></article>
-     </div>
-     <section class="panel">
-      <div class="panel-heading"><div><h2>Today's cash overview</h2><p class="muted small">Posted accounting activity · {{today()}}</p></div><RouterLink to="/cash-flow">Full cash flow</RouterLink></div>
-      <div class="metric-grid">
-       <article class="metric"><span>Today's income</span><strong>{{fmt(dailyMetrics?.income)}}</strong></article>
-       <article class="metric"><span>Today's expenses</span><strong>{{fmt(dailyMetrics?.expenses)}}</strong></article>
-       <article class="metric"><span>Today's net result</span><strong>{{fmt(dailyMetrics?.profit)}}</strong></article>
-      </div>
-      <div class="panel-heading" style="margin-top:22px"><h3>Cash / bank movements today</h3><RouterLink to="/banking">Open banking</RouterLink></div>
-      <div v-if="cashActivity.length" class="table-wrap"><table><thead><tr><th>Entry</th><th>Cash / bank account</th><th>Description</th><th>Money in</th><th>Money out</th></tr></thead>
-       <tbody><tr v-for="(item,index) in cashActivity" :key="item.entry_no+'-'+item.account_id+'-'+index"><td>{{item.entry_no}}</td><td>{{item.account_name}}</td><td>{{item.description||'—'}}</td><td>{{Number(item.debit)>Number(item.credit)?fmt(Number(item.debit)-Number(item.credit)):'—'}}</td><td>{{Number(item.credit)>Number(item.debit)?fmt(Number(item.credit)-Number(item.debit)):'—'}}</td></tr></tbody>
-      </table></div>
-      <p v-else class="empty">No posted cash or bank movements recorded today.</p>
-     </section>
-     <section class="panel"><div class="panel-heading"><h2>Recent journal entries</h2><RouterLink to="/journal-entries">View all</RouterLink></div><DataTable v-if="rows.length" :rows="rows" :columns="[['entry_no','Entry'],['entry_date','Date'],['description','Description'],['status','Status']]"/><p v-else class="empty">No journal entries yet. Create an entry to begin recording activity.</p></section>
+     <section class="panel"><div class="panel-heading"><div><h2>Recent activity</h2><p class="muted">Your latest cash and bank movements</p></div><div class="action-row"><RouterLink class="primary button-link" to="/income">+ Add income</RouterLink><RouterLink class="secondary button-link" to="/expenses">+ Add expense</RouterLink></div></div><div v-if="cashActivity.length" class="table-wrap"><table><thead><tr><th>Account</th><th>What happened</th><th>Received</th><th>Spent</th></tr></thead><tbody><tr v-for="(item,index) in cashActivity" :key="item.entry_no+'-'+item.account_id+'-'+index"><td>{{item.account_name}}</td><td>{{item.description||'—'}}</td><td>{{Number(item.debit)>Number(item.credit)?fmt(Number(item.debit)-Number(item.credit)):'—'}}</td><td>{{Number(item.credit)>Number(item.debit)?fmt(Number(item.credit)-Number(item.debit)):'—'}}</td></tr></tbody></table></div><p v-else class="empty">No cash activity recorded today.</p></section>
+     <section class="panel"><div class="panel-heading"><h2>Latest entries</h2></div><DataTable v-if="rows.length" :rows="rows" :columns="[['entry_no','Entry'],['entry_date','Date'],['description','Description'],['status','Status']]"/><p v-else class="empty">No entries yet. Use Add income or Add expense to start.</p></section>
     </template>
     <template v-else-if="page==='journal-new'&&canCreateJournal"><JournalDraftForm :org-id="org.id" :currency="currency" :accounts="accounts" :departments="departments" :projects="projects" /></template>
     <section v-else-if="page==='journal-new'" class="panel"><h2>Journal creation restricted</h2><p class="muted">Your organization role does not allow creating journal entries.</p></section>
