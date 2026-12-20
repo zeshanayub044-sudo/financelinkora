@@ -30,7 +30,7 @@ const userEmail=ref(""); const userId=ref(""); const orgs=ref<Org[]>([]); const 
 const rows=ref<Row[]>([]); const accounts=ref<AccountOption[]>([]); const departments=ref<DimensionOption[]>([]); const projects=ref<DimensionOption[]>([]); const metrics=ref<Row|null>(null); const dailyMetrics=ref<Row|null>(null); const cashActivity=ref<Row[]>([]);
 const selectedEntry=ref<Row|null>(null); const selectedLines=ref<Row[]>([]);
 const loading=ref(true); const error=ref(""); const notice=ref(""); const creating=ref(false); const editingJournal=ref(false);
-const orgName=ref(""); const ownerName=ref(""); const entryDate=ref(new Date().toISOString().slice(0,10));
+const orgName=ref(""); const ownerName=ref(""); const entryDate=ref(new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Karachi",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()));
 const entryDescription=ref(""); const debitAccount=ref(""); const creditAccount=ref(""); const amount=ref("");
 const page=computed(()=>route.path==="/journal-entries/new"?"journal-new":/^\/journal-entries\/[0-9a-f-]{36}$/i.test(route.path)?"journal-detail":route.path.split("/").filter(Boolean).pop()||"dashboard");
 const entryId=computed(()=>page.value==="journal-detail"?route.path.split("/").pop()||"": "");
@@ -52,7 +52,7 @@ const columns=computed(()=>{
 });
 const currency=computed(()=>org.value?.base_currency||"PKR");
 function fmt(value:unknown){return formatMoney(String(value??"0"),currency.value);}
-function today(){return new Date().toISOString().slice(0,10);}
+function today(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Karachi",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
 async function load(){
  if(!supabase){error.value=configurationError()||"Supabase is not configured.";loading.value=false;return;}
  loading.value=true;error.value="";rows.value=[];accounts.value=[];metrics.value=null;dailyMetrics.value=null;cashActivity.value=[];selectedEntry.value=null;selectedLines.value=[];editingJournal.value=false;
