@@ -28,6 +28,8 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   let newlyInvited = false;
+  let invitationId: string | null = null;
+  let admin: ReturnType<typeof createClient> | null = null;
   try {
     const url = Deno.env.get("SUPABASE_URL");
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
@@ -54,7 +56,7 @@ Deno.serve(async (req: Request) => {
     const allowedRoles = ["administrator", "finance_manager", "accountant", "approver", "auditor", "viewer", "employee"];
     if (!allowedRoles.includes(role)) throw new Error("Unsupported organization role.");
 
-    const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+    admin = createClient(url, serviceKey, { auth: { persistSession: false } });
     const { data: membership, error: membershipError } = await admin
       .from("organization_members").select("role").eq("org_id", orgId).eq("user_id", caller.id).maybeSingle();
     if (membershipError || !membership || !["owner", "administrator"].includes(membership.role)) {
@@ -65,18 +67,33 @@ Deno.serve(async (req: Request) => {
     }
 
     let targetUser: { id: string; email?: string; email_confirmed_at?: string | null; invited_at?: string | null };
-    const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(normalizedEmail);
+    const { data: existingUser } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    const alreadyRegistered = existingUser.users.some((user) => user.email?.toLowerCase() === normalizedEmail);
 
-    if (inviteError || !invited.user) {
-      const duplicateEmail = /already been registered|already exists|email_exists/i.test(inviteError?.message || "");
-      if (!duplicateEmail) throw new Error(inviteError?.message || "Invitation could not be created.");
-      const existingUser = await findUserByEmail(admin, normalizedEmail);
-      if (!existingUser) throw new Error("This email already exists in Auth, but its account could not be located.");
-      if (!existingUser.email_confirmed_at && !existingUser.invited_at) {
+    if (alreadyRegistered) {
+      const found = await findUserByEmail(admin, normalizedEmail);
+      if (!found) throw new Error("This email already exists in Auth, but its account could not be located.");
+      if (!found.email_confirmed_at && !found.invited_at) {
         throw new Error("This email already has an unconfirmed account. Ask the user to finish that account's email verification first.");
       }
-      targetUser = existingUser;
+      targetUser = found;
     } else {
+      const { data: inviteRow, error: inviteRowError } = await admin
+        .from("admin_auth_invites")
+        .insert({ email: normalizedEmail, org_id: orgId, invited_by: caller.id })
+        .select("id")
+        .single();
+      if (inviteRowError || !inviteRow) {
+        throw new Error(inviteRowError?.message || "Could not authorize this invitation in the database.");
+      }
+      invitationId = inviteRow.id;
+
+      const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(normalizedEmail);
+      if (inviteError || !invited.user) {
+        await admin.from("admin_auth_invites").delete().eq("id", invitationId);
+        invitationId = null;
+        throw new Error(inviteError?.message || "Invitation could not be created.");
+      }
       targetUser = invited.user;
       newlyInvited = true;
     }
@@ -111,6 +128,7 @@ Deno.serve(async (req: Request) => {
         : "Existing account added to this organization. The user can sign in with their existing credentials.",
     });
   } catch (error) {
+    if (invitationId && admin) await admin.from("admin_auth_invites").delete().eq("id", invitationId);
     const message = error instanceof Error ? error.message : "Unable to create or add this user.";
     return json({ success: false, error: message }, 400);
   }
