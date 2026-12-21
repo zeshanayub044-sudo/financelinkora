@@ -35,16 +35,16 @@ async function save(){
   }else{
    const orgResult=await supabase.from("organizations").select("base_currency").eq("id",props.orgId).single();if(orgResult.error)throw orgResult.error;
    if(form.currency===orgResult.data.base_currency&&Number(form.exchange_rate)!==1)throw new Error("Entries in "+orgResult.data.base_currency+" must use an exchange rate of 1.");
-   const r=await supabase.rpc("create_journal_entry_draft",{p_org:props.orgId,p_entry_date:form.entry_date,p_reference:form.reference.trim()||null,p_description:form.description.trim(),p_currency:form.currency,p_exchange_rate:form.exchange_rate,p_entry_kind:form.entry_kind,p_lines:payload});if(r.error)throw r.error;
-   notice.value="Draft saved. Balance it before submitting for review.";await router.push("/journal-entries/"+String(r.data));
+   const r=await supabase.rpc("create_and_post_journal_entry",{p_org:props.orgId,p_entry_date:form.entry_date,p_reference:form.reference.trim()||null,p_description:form.description.trim(),p_currency:form.currency,p_exchange_rate:form.exchange_rate,p_entry_kind:form.entry_kind,p_lines:payload});if(r.error)throw r.error;
+   notice.value="Entry saved and posted. Financial balances are updated.";await router.push("/dashboard");
   }
  }catch(e){error.value=e instanceof Error?e.message:"Unable to save journal draft. Please try again.";}finally{busy.value=false;}
 }
 </script>
 <template>
  <section class="panel">
-  <h2>{{entryId?"Edit journal draft":"Create journal draft"}}</h2>
-  <p class="muted">Drafts can be saved before balancing. Submission, approval and posting are validated by the database.</p>
+  <h2>{{entryId?"Edit existing draft":"Create entry"}}</h2>
+  <p class="muted">Save a balanced entry once to update the ledger and financial overview immediately.</p>
   <form class="form-grid" @submit.prevent="save">
    <label>Entry date<input v-model="form.entry_date" type="date" required /></label>
    <label>Reference<input v-model="form.reference" maxlength="120" placeholder="Optional reference" /></label>
@@ -60,7 +60,7 @@ async function save(){
     <td><input v-model="line.memo" maxlength="500" placeholder="Memo" /></td><td><input v-model="line.debit" inputmode="decimal" /></td><td><input v-model="line.credit" inputmode="decimal" /></td><td><button type="button" class="secondary" :disabled="lines.length===1" @click="lines.splice(i,1)">Remove</button></td>
    </tr></tbody></table></div>
    <div class="wide totals-row"><span>Total debit: {{formatMoney(debit,form.currency)}}</span><span>Total credit: {{formatMoney(credit,form.currency)}}</span><strong :class="balanced?'good-text':'warn-text'">{{balanced?"Balanced":"Difference: "+formatMoney(difference,form.currency)}}</strong></div>
-   <div class="wide action-row"><button type="button" class="secondary" @click="lines.push(blank())">Add line</button><button class="primary" :disabled="busy">{{busy?"Saving…":entryId?"Save draft changes":"Save draft"}}</button></div>
+   <div class="wide action-row"><button type="button" class="secondary" @click="lines.push(blank())">Add line</button><button class="primary" :disabled="busy">{{busy?"Saving…":entryId?"Save draft changes":"Save entry"}}</button></div>
    <p v-if="error" class="alert error wide" role="alert">{{error}}</p><p v-if="notice" class="alert info wide" role="status">{{notice}}</p>
   </form>
  </section>
