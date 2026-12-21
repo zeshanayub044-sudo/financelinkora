@@ -43,7 +43,7 @@ const nav=[{group:"My Money",links:[["Overview","/dashboard"],["Income","/income
 const visibleNav=computed(()=>{const role=org.value?.role??"";const restricted:Record<string,string[]>={"/settings":["owner","administrator"],"/payroll":["owner","administrator","finance_manager","accountant","approver","auditor"],"/audit-logs":["owner","administrator","auditor"],"/approvals":["owner","administrator","finance_manager","accountant","approver"],"/accounts":["owner","administrator","accountant","finance_manager"],"/budgets":["owner","administrator","accountant","finance_manager","approver","auditor"],"/banking":["owner","administrator","accountant","finance_manager","auditor","viewer"]};return nav.map(group=>({...group,links:group.links.filter(link=>!restricted[link[1]]||restricted[link[1]].includes(role))})).filter(group=>group.links.length>0);});
 const columns=computed(()=>{
  if(page.value==="accounts")return [["code","Code"],["name","Account"],["type","Type"],["normal_balance","Normal balance"],["is_active","Active"]];
- if(page.value==="journal-entries"||page.value==="approvals")return [["entry_no","Entry"],["entry_date","Date"],["description","Description"],["status","Status"]];
+ if(page.value==="journal-entries"||page.value==="approvals")return [["entry_no","Entry"],["entry_date","Date"],["description","Description"]];
  if(page.value==="ledger")return [["entry_date","Date"],["entry_no","Entry"],["code","Code"],["account_name","Account"],["description","Description"],["debit","Debit"],["credit","Credit"],["running_balance","Balance"]];
  if(page.value==="trial-balance")return [["code","Code"],["name","Account"],["type","Type"],["debit","Debit"],["credit","Credit"]];
  if(page.value==="periods")return [["start_date","Start"],["end_date","End"],["is_closed","Closed"]];
@@ -85,7 +85,7 @@ async function load(){
   const cashAccountIds=(cashAccountsResult.data||[]).map((a:any)=>a.id);
   if(cashAccountIds.length){const activity=await supabase.from("ledger_exact").select("account_id,account_name,entry_no,entry_date,description,debit,credit").eq("org_id",orgId).eq("entry_date",today()).in("account_id",cashAccountIds).order("entry_no",{ascending:false}).limit(8);if(activity.error)throw activity.error;cashActivity.value=activity.data||[];}
   if(page.value==="dashboard"){
-   const r=await supabase.from("journal_entries").select("id,entry_no,entry_date,description,status").eq("org_id",orgId).order("created_at",{ascending:false}).limit(5);
+   const r=await supabase.from("journal_entries").select("id,entry_no,entry_date,description").eq("org_id",orgId).eq("status","posted").order("created_at",{ascending:false}).limit(5);
    if(r.error)throw r.error;rows.value=r.data||[];
   }else if(page.value==="accounts"||page.value==="journal-new"){
    const r=await supabase.from("accounts").select("id,code,name,type,normal_balance,is_active,reporting_class").eq("org_id",orgId).order("code");
@@ -110,8 +110,7 @@ async function load(){
    const projectMap=new Map((projectResult.data||[]).map((p:any)=>[p.id,p]));
    selectedLines.value=(lineResult.data||[]).map((l:any)=>({...l,account:accountMap.get(l.account_id)||null,department:departmentMap.get(l.department_id)||null,project:projectMap.get(l.project_id)||null}));
   }else if(page.value==="journal-entries"||page.value==="approvals"){
-   let q=supabase.from("journal_entries").select("id,entry_no,entry_date,description,status,created_by,approved_by").eq("org_id",orgId).order("created_at",{ascending:false}).limit(200);
-   if(page.value==="approvals")q=q.in("status",["draft","submitted","pending_approval","approved"]);
+   let q=supabase.from("journal_entries").select("id,entry_no,entry_date,description").eq("org_id",orgId).eq("status","posted").order("created_at",{ascending:false}).limit(200);
    const r=await q;if(r.error)throw r.error;rows.value=r.data||[];
   }else if(page.value==="ledger"){
    const r=await supabase.from("ledger_exact").select("account_id,code,account_name,entry_no,entry_date,description,memo,debit,credit,running_balance").eq("org_id",orgId).order("entry_date",{ascending:false}).limit(500);
