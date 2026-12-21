@@ -9,6 +9,7 @@ export const router = createRouter({
   { path: "/signup", redirect: "/login" },
   { path: "/forgot-password", component: AuthView, meta: { public: true } },
   { path: "/reset-password", component: AuthView, meta: { public: true } },
+  { path: "/set-password", component: AuthView, meta: { public: true } },
   { path: "/:pathMatch(.*)*", component: WorkspaceView }
  ],
  scrollBehavior() { return { top: 0 }; }
@@ -18,7 +19,7 @@ router.beforeEach(async (to) => {
  if (!supabase) return true;
  const { data: { session } } = await supabase.auth.getSession();
  if (to.meta.public) {
-  if (session && to.path !== "/reset-password") return "/dashboard";
+  if (session && !["/reset-password", "/set-password"].includes(to.path)) return "/dashboard";
   return true;
  }
  if (!session) return { path: "/login", query: { redirect: to.fullPath } };
