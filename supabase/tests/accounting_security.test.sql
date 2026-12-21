@@ -74,8 +74,8 @@ select set_config('linkora_test.month_start',date_trunc('month',current_date)::d
 select set_config('linkora_test.month_end',(date_trunc('month',current_date)+interval '1 month'-interval '1 day')::date::text,true);
 
 select throws_ok(
- $insert into auth.users(id,aud,role,email,encrypted_password,raw_app_meta_data,raw_user_meta_data)
-   values(gen_random_uuid(),'authenticated','authenticated','self-signup-'||gen_random_uuid()||'@linkora.test','','{}','{}')$,
+ $$insert into auth.users(id,aud,role,email,encrypted_password,raw_app_meta_data,raw_user_meta_data)
+   values(gen_random_uuid(),'authenticated','authenticated','self-signup-'||gen_random_uuid()||'@linkora.test','','{}','{}')$$,
  'Self-service signup is disabled. Ask an organization administrator for an invitation.',
  'public self-service Auth signup is blocked'
 );
