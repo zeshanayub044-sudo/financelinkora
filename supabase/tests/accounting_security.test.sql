@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public,extensions;
-select plan(205);
+select plan(206);
 
 select ok(to_regclass('public.fixed_asset_disposals') is not null,'fixed-asset disposal records are installed');
 select ok((select relrowsecurity from pg_class where oid='public.fixed_asset_disposals'::regclass),'fixed-asset disposals enforce row level security');
@@ -73,7 +73,14 @@ select set_config('linkora_test.org_b_row',gen_random_uuid()::text,true);
 select set_config('linkora_test.month_start',date_trunc('month',current_date)::date::text,true);
 select set_config('linkora_test.month_end',(date_trunc('month',current_date)+interval '1 month'-interval '1 day')::date::text,true);
 
-insert into auth.users(id,aud,role,email,encrypted_password,raw_app_meta_data,raw_user_meta_data)
+select throws_ok(
+ $insert into auth.users(id,aud,role,email,encrypted_password,raw_app_meta_data,raw_user_meta_data)
+   values(gen_random_uuid(),'authenticated','authenticated','self-signup-'||gen_random_uuid()||'@linkora.test','','{}','{}')$,
+ 'Self-service signup is disabled. Ask an organization administrator for an invitation.',
+ 'public self-service Auth signup is blocked'
+);
+
+insert into auth.users(id,aud,role,email,encrypted_password,raw_app_meta_data,raw_user_meta_data,invited_at)
 values
  (current_setting('linkora_test.maker')::uuid,'authenticated','authenticated','maker-'||gen_random_uuid()||'@linkora.test','','{}','{}'),
  (current_setting('linkora_test.checker')::uuid,'authenticated','authenticated','checker-'||gen_random_uuid()||'@linkora.test','','{}','{}'),
