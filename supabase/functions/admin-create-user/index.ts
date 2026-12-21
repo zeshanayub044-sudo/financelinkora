@@ -35,6 +35,7 @@ Deno.serve(async (req: Request) => {
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!url || !anonKey || !serviceKey) throw new Error("User invitation service is not configured.");
+    const appUrl = (Deno.env.get("APP_URL") || "https://finance.linkorasolution.com").replace(/\/$/, "");
 
     const authHeader = req.headers.get("Authorization") || "";
     if (!authHeader.startsWith("Bearer ")) throw new Error("Authentication required.");
@@ -52,7 +53,6 @@ Deno.serve(async (req: Request) => {
     }
     const normalizedEmail = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw new Error("Enter a valid email address.");
-
     const allowedRoles = ["administrator", "finance_manager", "accountant", "approver", "auditor", "viewer", "employee"];
     if (!allowedRoles.includes(role)) throw new Error("Unsupported organization role.");
 
@@ -69,7 +69,6 @@ Deno.serve(async (req: Request) => {
     let targetUser: { id: string; email?: string; email_confirmed_at?: string | null; invited_at?: string | null };
     const { data: existingUser } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
     const alreadyRegistered = existingUser.users.some((user) => user.email?.toLowerCase() === normalizedEmail);
-
     if (alreadyRegistered) {
       const found = await findUserByEmail(admin, normalizedEmail);
       if (!found) throw new Error("This email already exists in Auth, but its account could not be located.");
@@ -83,12 +82,12 @@ Deno.serve(async (req: Request) => {
         .insert({ email: normalizedEmail, org_id: orgId, invited_by: caller.id })
         .select("id")
         .single();
-      if (inviteRowError || !inviteRow) {
-        throw new Error(inviteRowError?.message || "Could not authorize this invitation in the database.");
-      }
+      if (inviteRowError || !inviteRow) throw new Error(inviteRowError?.message || "Could not authorize this invitation in the database.");
       invitationId = inviteRow.id;
 
-      const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(normalizedEmail);
+      const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(normalizedEmail, {
+        redirectTo: `${appUrl}/set-password`,
+      });
       if (inviteError || !invited.user) {
         await admin.from("admin_auth_invites").delete().eq("id", invitationId);
         invitationId = null;
@@ -109,22 +108,15 @@ Deno.serve(async (req: Request) => {
       throw new Error("This user is already a member of this organization.");
     }
 
-    const { error: addError } = await admin.from("organization_members").insert({
-      org_id: orgId, user_id: targetUser.id, role,
-    });
+    const { error: addError } = await admin.from("organization_members").insert({ org_id: orgId, user_id: targetUser.id, role });
     if (addError) {
       if (newlyInvited) await admin.auth.admin.deleteUser(targetUser.id);
       throw addError;
     }
-
     return json({
-      success: true,
-      userId: targetUser.id,
-      email: normalizedEmail,
-      role,
-      existingAccount: !newlyInvited,
+      success: true, userId: targetUser.id, email: normalizedEmail, role, existingAccount: !newlyInvited,
       message: newlyInvited
-        ? "Invitation email sent. The user can activate their account from the email."
+        ? "Invitation email sent. The user can set a password from the invitation link."
         : "Existing account added to this organization. The user can sign in with their existing credentials.",
     });
   } catch (error) {
