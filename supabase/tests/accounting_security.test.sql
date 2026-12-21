@@ -82,10 +82,10 @@ select throws_ok(
 
 insert into auth.users(id,aud,role,email,encrypted_password,raw_app_meta_data,raw_user_meta_data,invited_at)
 values
- (current_setting('linkora_test.maker')::uuid,'authenticated','authenticated','maker-'||gen_random_uuid()||'@linkora.test','','{}','{}'),
- (current_setting('linkora_test.checker')::uuid,'authenticated','authenticated','checker-'||gen_random_uuid()||'@linkora.test','','{}','{}'),
- (current_setting('linkora_test.outsider')::uuid,'authenticated','authenticated','outsider-'||gen_random_uuid()||'@linkora.test','','{}','{}'),
- (current_setting('linkora_test.employee')::uuid,'authenticated','authenticated','employee-'||gen_random_uuid()||'@linkora.test','','{}','{}');
+ (current_setting('linkora_test.maker')::uuid,'authenticated','authenticated','maker-'||gen_random_uuid()||'@linkora.test','','{}','{}',now()),
+ (current_setting('linkora_test.checker')::uuid,'authenticated','authenticated','checker-'||gen_random_uuid()||'@linkora.test','','{}','{}',now()),
+ (current_setting('linkora_test.outsider')::uuid,'authenticated','authenticated','outsider-'||gen_random_uuid()||'@linkora.test','','{}','{}',now()),
+ (current_setting('linkora_test.employee')::uuid,'authenticated','authenticated','employee-'||gen_random_uuid()||'@linkora.test','','{}','{}',now());
 
 insert into public.organizations(id,name,base_currency,fy_start_month)
 values
