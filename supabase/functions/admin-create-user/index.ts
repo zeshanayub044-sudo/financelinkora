@@ -27,7 +27,6 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-  let invitedUserId: string | null = null;
   let newlyInvited = false;
   try {
     const url = Deno.env.get("SUPABASE_URL");
@@ -81,23 +80,26 @@ Deno.serve(async (req: Request) => {
       targetUser = invited.user;
       newlyInvited = true;
     }
-    invitedUserId = targetUser.id;
 
     const { data: existingMembership, error: existingMembershipError } = await admin
       .from("organization_members").select("role").eq("org_id", orgId).eq("user_id", targetUser.id).maybeSingle();
-    if (existingMembershipError) throw existingMembershipError;
+    if (existingMembershipError) {
+      if (newlyInvited) await admin.auth.admin.deleteUser(targetUser.id);
+      throw existingMembershipError;
+    }
     if (existingMembership) {
       if (newlyInvited) await admin.auth.admin.deleteUser(targetUser.id);
-      invitedUserId = null;
       throw new Error("This user is already a member of this organization.");
     }
 
     const { error: addError } = await admin.from("organization_members").insert({
       org_id: orgId, user_id: targetUser.id, role,
     });
-    if (addError) throw addError;
+    if (addError) {
+      if (newlyInvited) await admin.auth.admin.deleteUser(targetUser.id);
+      throw addError;
+    }
 
-    invitedUserId = null;
     return json({
       success: true,
       userId: targetUser.id,
