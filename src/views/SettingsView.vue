@@ -8,7 +8,7 @@ const newUser=ref("");const newRole=ref("employee");const requireApproval=ref(tr
 const roles=["owner","administrator","finance_manager","accountant","approver","auditor","viewer","employee"];
 const canManage=computed(()=>["owner","administrator"].includes(props.role));
 const owner=computed(()=>props.role==="owner");
-const assignable=computed(()=>owner.value?roles:roles.filter(r=>!["owner","administrator"].includes(r)));
+const assignable=computed(()=>owner.value?roles.filter(r=>r!=="owner"):roles.filter(r=>!["owner","administrator"].includes(r)));
 async function load(){
  if(!supabase)return;loading.value=true;error.value="";
  try{const [m,o]=await Promise.all([supabase.from("organization_members").select("user_id,role").eq("org_id",props.orgId).order("role"),supabase.from("organizations").select("legal_name,country,city,base_currency,fy_start_month,accounting_method,require_approval").eq("id",props.orgId).single()]);if(m.error)throw m.error;if(o.error)throw o.error;members.value=(m.data||[]) as Member[];org.value=o.data;requireApproval.value=o.data?.require_approval??true;}
