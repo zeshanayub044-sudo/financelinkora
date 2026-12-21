@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public,extensions;
-select plan(206);
+select plan(207);
 
 select ok(to_regclass('public.fixed_asset_disposals') is not null,'fixed-asset disposal records are installed');
 select ok((select relrowsecurity from pg_class where oid='public.fixed_asset_disposals'::regclass),'fixed-asset disposals enforce row level security');
@@ -395,6 +395,9 @@ select is((select count(*)::integer from public.financial_document_lines where d
 select is((select count(*)::integer from public.financial_document_payments where document_id=current_setting('linkora_test.old_invoice')::uuid),0,'employee cannot read payments linked to historical invoices');
 select is((select count(*)::integer from public.journal_entries where id in (current_setting('linkora_test.old_invoice_entry')::uuid,current_setting('linkora_test.old_payment_entry')::uuid)),0,'employee cannot read historical invoice or payment journals');
 select is((select count(*)::integer from public.journal_lines where entry_id in (current_setting('linkora_test.old_invoice_entry')::uuid,current_setting('linkora_test.old_payment_entry')::uuid)),0,'employee cannot read historical invoice or payment journal lines');
+select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
+select is((select count(*)::integer from public.financial_documents where id=current_setting('linkora_test.old_invoice')::uuid),0,'finance manager cannot read invoices older than seven days');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
 select is((select count(*)::integer from public.financial_documents where id=current_setting('linkora_test.old_invoice')::uuid),1,'owner retains access to invoices older than seven days');
