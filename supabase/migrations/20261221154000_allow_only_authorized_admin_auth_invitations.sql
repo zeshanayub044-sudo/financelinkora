@@ -42,3 +42,9 @@ begin
   return new;
 end;
 $function$;
+
+-- Authorization records remain inaccessible through the Data API; this policy
+-- is defense in depth and does not grant table privileges to authenticated users.
+create policy admin_auth_invites_admin_read on public.admin_auth_invites
+  for select to authenticated
+  using (private.has_role(org_id, array['owner','administrator']::public.member_role[]));
