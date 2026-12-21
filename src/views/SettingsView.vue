@@ -19,7 +19,7 @@ async function setApproval(value:boolean){if(!supabase)return;if(!owner.value){e
 async function add(){
  if(!supabase)return;
  const inviteEmail=newUser.value.trim().toLowerCase();
- if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(inviteEmail)){error.value="Enter a valid work email address.";return;}
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail)){error.value="Enter a valid work email address.";return;}
  busy.value=true;error.value="";notice.value="";
  try{
   const result=await supabase.functions.invoke("admin-create-user",{body:{orgId:props.orgId,email:inviteEmail,role:newRole.value}});
