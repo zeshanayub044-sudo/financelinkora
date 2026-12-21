@@ -23,9 +23,15 @@ async function add(){
  busy.value=true;error.value="";notice.value="";
  try{
   const result=await supabase.functions.invoke("admin-create-user",{body:{orgId:props.orgId,email:inviteEmail,role:newRole.value}});
-  if(result.error)throw result.error;
-  if(result.data?.error)throw new Error(result.data.error);
-  notice.value="Invitation sent to "+inviteEmail+". The user will get access after accepting the email invitation.";
+  if(result.error){
+   const context=(result.error as {context?:Response}).context;
+   const payload=context?await context.clone().json().catch(()=>null):null;
+   throw new Error(payload?.error||payload?.message||result.error.message||"Unable to create or add this user.");
+  }
+  if(result.data?.success!==true)throw new Error(result.data?.error||"Unable to create or add this user.");
+  notice.value=result.data.existingAccount
+   ?"Existing account added to this organization: "+inviteEmail+". The user can sign in with their existing credentials."
+   :"Invitation sent to "+inviteEmail+". The user can activate their account from the email.";
   newUser.value="";await load();
  }catch(e){error.value=e instanceof Error?e.message:"Unable to invite user.";}finally{busy.value=false;}
 }
