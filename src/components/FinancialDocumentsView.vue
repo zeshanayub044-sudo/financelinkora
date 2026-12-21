@@ -129,14 +129,13 @@ async function saveDraft() {
   saving.value = true;
   try {
     if (editingId.value) {
-      const r = await client.rpc("update_financial_document_draft", { p_document: editingId.value, p_party: partyId.value, p_document_number: documentNumber.value.trim(), p_issue_date: issueDate.value, p_due_date: dueDate.value, p_control_account: controlAccountId.value, p_lines: payload });
+      const r = await client.rpc("update_and_post_financial_document", { p_document: editingId.value, p_party: partyId.value, p_document_number: documentNumber.value.trim(), p_issue_date: issueDate.value, p_due_date: dueDate.value, p_control_account: controlAccountId.value, p_lines: payload });
       if (r.error) throw r.error;
-      notice.value = "Draft updated.";
     } else {
-      const r = await client.rpc("create_financial_document_draft", { p_org: props.orgId, p_document_type: props.documentType, p_party: partyId.value, p_document_number: documentNumber.value.trim(), p_issue_date: issueDate.value, p_due_date: dueDate.value, p_control_account: controlAccountId.value, p_lines: payload });
+      const r = await client.rpc("create_and_post_financial_document", { p_org: props.orgId, p_document_type: props.documentType, p_party: partyId.value, p_document_number: documentNumber.value.trim(), p_issue_date: issueDate.value, p_due_date: dueDate.value, p_control_account: controlAccountId.value, p_lines: payload });
       if (r.error) throw r.error;
-      notice.value = "Draft created.";
     }
+    notice.value = (isInvoice.value ? "Invoice" : "Bill") + " saved and posted. Ledger, balances and reports are updated.";
     mode.value = "list"; await load();
   } catch (e) { error.value = e instanceof Error ? e.message : "Unable to save draft."; }
   finally { saving.value = false; }
@@ -154,9 +153,9 @@ async function createParty() {
 }
 async function submitDocument(doc: Row) {
   const client = supabase; if (!client) return;
-  if (!window.confirm("Submit this document for maker-checker approval?")) return;
+  
   saving.value = true; error.value = "";
-  try { const r = await client.rpc("submit_financial_document", { p_document: doc.id }); if (r.error) throw r.error; notice.value = "Document submitted for approval."; await load(); }
+  try { const r = await client.rpc("submit_financial_document", { p_document: doc.id }); if (r.error) throw r.error; notice.value = (isInvoice.value ? "Invoice" : "Bill") + " posted. Ledger, balances and reports are updated."; await load(); }
   catch (e) { error.value = e instanceof Error ? e.message : "Unable to submit document."; }
   finally { saving.value = false; }
 }
@@ -196,7 +195,7 @@ async function savePayment() {
       ? await client.rpc("correct_and_resubmit_financial_document_payment", { p_payment: correctionPaymentId.value, ...args })
       : await client.rpc("record_financial_document_payment", { p_document: selected.value.id, ...args });
     if (r.error) throw r.error;
-    notice.value = correctionPaymentId.value ? "Corrected payment resubmitted for approval." : "Payment submitted for approval.";
+    notice.value = "Payment saved and posted. Cash/bank balance and document balance are updated.";
     correctionPaymentId.value = null; paymentAmount.value = ""; await load();
     const fresh = docs.value.find(d => d.id === selected.value?.id); if (fresh) await openDetail(fresh);
   } catch (e) { error.value = e instanceof Error ? e.message : "Unable to save payment."; }
@@ -214,16 +213,16 @@ onMounted(load);
   <template v-else-if="mode === 'list'">
     <section class="panel">
       <div class="panel-heading">
-        <div><h2>{{ isInvoice ? "Sales invoices" : "Supplier bills" }}</h2><p class="muted">Draft, submit for approval, track balances and record payments.</p></div>
+        <div><h2>{{ isInvoice ? "Sales invoices" : "Supplier bills" }}</h2><p class="muted">Save invoices and bills directly to the ledger, track balances and record payments.</p></div>
         <button v-if="canManage" class="primary" @click="startNew">Create {{ isInvoice ? "invoice" : "bill" }}</button>
       </div>
-      <div v-if="!docs.length" class="empty">No {{ isInvoice ? "invoices" : "bills" }} yet. Create the first draft to get started.</div>
+      <div v-if="!docs.length" class="empty">No {{ isInvoice ? "invoices" : "bills" }} yet. Create the first document to get started.</div>
       <div v-else class="table-wrap">
         <table><thead><tr><th>Number</th><th>{{ partyLabel }}</th><th>Issue date</th><th>Due date</th><th>Total</th><th>Outstanding</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody><tr v-for="doc in docs" :key="doc.id">
             <td><strong>{{ doc.document_number }}</strong></td><td>{{ parties.find(p => p.id === doc.party_id)?.name || "—" }}</td>
             <td>{{ doc.issue_date }}</td><td>{{ doc.due_date }}</td><td>{{ money(doc.total) }}</td><td>{{ money(doc.outstanding) }}</td><td>{{ collectionLabel(doc) }}</td>
-            <td><div class="action-row"><button class="secondary" @click="openDetail(doc)">View</button><button v-if="canManage && doc.status === 'draft' && doc.created_by === currentUserId" class="secondary" @click="editDocument(doc)">Edit</button><button v-if="canManage && doc.status === 'draft' && doc.created_by === currentUserId" class="primary" :disabled="saving" @click="submitDocument(doc)">Submit</button></div></td>
+            <td><div class="action-row"><button class="secondary" @click="openDetail(doc)">View</button><button v-if="canManage && doc.status === 'draft' && doc.created_by === currentUserId" class="secondary" @click="editDocument(doc)">Edit</button><button v-if="canManage && doc.status === 'draft' && doc.created_by === currentUserId" class="primary" :disabled="saving" @click="submitDocument(doc)">Post now</button></div></td>
           </tr></tbody>
         </table>
       </div>
@@ -231,7 +230,7 @@ onMounted(load);
   </template>
   <template v-else-if="mode === 'edit'">
     <section class="panel">
-      <div class="panel-heading"><div><h2>{{ editingId ? "Edit draft" : "New " + (isInvoice ? "invoice" : "bill") }}</h2><p class="muted">Amounts are validated to four decimal places. Posting is controlled by the approval workflow.</p></div><button class="secondary" @click="mode='list'">Back</button></div>
+      <div class="panel-heading"><div><h2>{{ editingId ? "Edit draft" : "New " + (isInvoice ? "invoice" : "bill") }}</h2><p class="muted">Amounts are validated to four decimal places. Saving posts the document and updates balances immediately.</p></div><button class="secondary" @click="mode='list'">Back</button></div>
       <div class="form-grid">
         <label>{{ partyLabel }}
           <select v-model="partyId" required><option value="">Select {{ partyLabel.toLowerCase() }}</option><option v-for="p in partyOptions" :key="p.id" :value="p.id">{{ p.name }}</option></select>
