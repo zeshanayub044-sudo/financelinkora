@@ -41,8 +41,8 @@ async function createEntry(){
  busy.value=true;
  try{
   const lines=props.kind==="income"?[{account_id:cash.value,debit:amount.value,credit:0,memo:null},{account_id:category.value,debit:0,credit:amount.value,memo:null}]:[{account_id:category.value,debit:amount.value,credit:0,memo:null},{account_id:cash.value,debit:0,credit:amount.value,memo:null}];
-  const r=await supabase.rpc("create_journal_entry_draft",{p_org:props.orgId,p_entry_date:date.value,p_reference:reference.value.trim()||null,p_description:description.value.trim(),p_currency:props.currency,p_exchange_rate:1,p_entry_kind:props.kind,p_lines:lines});
-  if(r.error)throw r.error;notice.value="Unposted journal draft created.";const id=String(r.data);await router.push("/journal-entries/"+id);
+  const r=await supabase.rpc("create_and_post_journal_entry",{p_org:props.orgId,p_entry_date:date.value,p_reference:reference.value.trim()||null,p_description:description.value.trim(),p_currency:props.currency,p_exchange_rate:1,p_entry_kind:props.kind,p_lines:lines});
+  if(r.error)throw r.error;notice.value="Saved successfully. Your balances and reports are updated.";await router.push("/dashboard");
  }catch(e){error.value=e instanceof Error?e.message:"Could not create the journal draft.";}finally{busy.value=false;}
 }
 async function createSchedule(){
@@ -69,7 +69,7 @@ onMounted(load);watch(()=>[props.orgId,props.kind],load);
 <template>
  <section v-if="canManage" class="panel">
   <h2>Record {{title.toLowerCase()}}</h2>
-  <p class="muted small">This creates an unposted journal draft. Approval and posting remain controlled by the maker-checker workflow.</p>
+  <p class="muted small">Save once and your cash balance, history and overview update immediately.</p>
   <form class="form-grid" @submit.prevent="createEntry">
    <label>Transaction date<input v-model="date" type="date" required></label>
    <label>Amount ({{currency}})<input v-model="amount" inputmode="decimal" placeholder="0.00" required></label>
@@ -77,10 +77,10 @@ onMounted(load);watch(()=>[props.orgId,props.kind],load);
    <label>Reference (optional)<input v-model="reference" maxlength="120"></label>
    <label>{{kind==="income"?"Revenue category":"Expense category"}}<select v-model="category" required><option value="">Select account</option><option v-for="a in categoryAccounts" :key="a.id" :value="a.id">{{a.code}} · {{a.name}}</option></select></label>
    <label>{{kind==="income"?"Receiving":"Paying"}} cash/bank account<select v-model="cash" required><option value="">Select account</option><option v-for="a in cashAccounts" :key="a.id" :value="a.id">{{a.code}} · {{a.name}}</option></select></label>
-   <button class="primary" :disabled="busy||!categoryAccounts.length||!cashAccounts.length">{{busy?"Saving…":"Create draft"}}</button>
+   <button class="primary" :disabled="busy||!categoryAccounts.length||!cashAccounts.length">{{busy?"Saving…":"Save "+title.toLowerCase()}}</button>
   </form>
  </section>
- <section class="panel"><h2>{{title}} history</h2><div v-if="loading" class="empty">Loading…</div><div v-else-if="!entries.length" class="empty">No {{title.toLowerCase()}} entries yet.</div><div v-else class="table-wrap"><table><thead><tr><th>Entry</th><th>Date</th><th>Description</th><th>Reference</th><th>Status</th></tr></thead><tbody><tr v-for="e in entries" :key="e.id"><td><RouterLink :to="'/journal-entries/'+e.id">{{e.entry_no||"Draft"}}</RouterLink></td><td>{{e.entry_date}}</td><td>{{e.description}}</td><td>{{e.reference||"—"}}</td><td>{{e.status}}</td></tr></tbody></table></div></section>
+ <section class="panel"><h2>{{title}} history</h2><div v-if="loading" class="empty">Loading…</div><div v-else-if="!entries.length" class="empty">No {{title.toLowerCase()}} entries yet.</div><div v-else class="table-wrap"><table><thead><tr><th>Entry</th><th>Date</th><th>Description</th><th>Reference</th></tr></thead><tbody><tr v-for="e in entries" :key="e.id"><td><RouterLink :to="'/journal-entries/'+e.id">{{e.entry_no||"Draft"}}</RouterLink></td><td>{{e.entry_date}}</td><td>{{e.description}}</td><td>{{e.reference||"—"}}</td></tr></tbody></table></div></section>
  <section class="panel">
   <h2>Recurring {{title.toLowerCase()}} schedules</h2><p class="muted small">Schedules never auto-post. Generate creates a journal draft for review.</p>
   <form v-if="canManage" class="form-grid" @submit.prevent="createSchedule">
