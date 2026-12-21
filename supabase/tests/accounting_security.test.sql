@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public,extensions;
-select plan(197);
+select plan(204);
 
 select ok(to_regclass('public.fixed_asset_disposals') is not null,'fixed-asset disposal records are installed');
 select ok((select relrowsecurity from pg_class where oid='public.fixed_asset_disposals'::regclass),'fixed-asset disposals enforce row level security');
@@ -23,6 +23,7 @@ select set_config('linkora_test.org_c',gen_random_uuid()::text,true);
 select set_config('linkora_test.maker',gen_random_uuid()::text,true);
 select set_config('linkora_test.checker',gen_random_uuid()::text,true);
 select set_config('linkora_test.outsider',gen_random_uuid()::text,true);
+select set_config('linkora_test.employee',gen_random_uuid()::text,true);
 select set_config('linkora_test.cash',gen_random_uuid()::text,true);
 select set_config('linkora_test.revenue',gen_random_uuid()::text,true);
 select set_config('linkora_test.tax_liability',gen_random_uuid()::text,true);
@@ -76,7 +77,8 @@ insert into auth.users(id,aud,role,email,encrypted_password,raw_app_meta_data,ra
 values
  (current_setting('linkora_test.maker')::uuid,'authenticated','authenticated','maker-'||gen_random_uuid()||'@linkora.test','','{}','{}'),
  (current_setting('linkora_test.checker')::uuid,'authenticated','authenticated','checker-'||gen_random_uuid()||'@linkora.test','','{}','{}'),
- (current_setting('linkora_test.outsider')::uuid,'authenticated','authenticated','outsider-'||gen_random_uuid()||'@linkora.test','','{}','{}');
+ (current_setting('linkora_test.outsider')::uuid,'authenticated','authenticated','outsider-'||gen_random_uuid()||'@linkora.test','','{}','{}'),
+ (current_setting('linkora_test.employee')::uuid,'authenticated','authenticated','employee-'||gen_random_uuid()||'@linkora.test','','{}','{}');
 
 insert into public.organizations(id,name,base_currency,fy_start_month)
 values
@@ -89,7 +91,8 @@ insert into public.organization_members(org_id,user_id,role) values
  (current_setting('linkora_test.org_b')::uuid,current_setting('linkora_test.outsider')::uuid,'owner'),
  (current_setting('linkora_test.org_b')::uuid,current_setting('linkora_test.maker')::uuid,'finance_manager'),
  (current_setting('linkora_test.org_c')::uuid,current_setting('linkora_test.maker')::uuid,'owner'),
- (current_setting('linkora_test.org_c')::uuid,current_setting('linkora_test.checker')::uuid,'finance_manager');
+ (current_setting('linkora_test.org_c')::uuid,current_setting('linkora_test.checker')::uuid,'finance_manager'),
+ (current_setting('linkora_test.org_a')::uuid,current_setting('linkora_test.employee')::uuid,'employee');
 insert into public.accounts(id,org_id,code,name,type,reporting_class) values
  (current_setting('linkora_test.cash')::uuid,current_setting('linkora_test.org_a')::uuid,'1000','Test cash','asset','cash'),
  (current_setting('linkora_test.bank')::uuid,current_setting('linkora_test.org_a')::uuid,'1010','Test bank','asset','bank'),
@@ -367,6 +370,26 @@ select is((select outstanding from public.financial_documents_exact where id=cur
 select is((select aging_bucket from public.financial_aging_exact(current_setting('linkora_test.org_a')::uuid,current_date) where document_id=current_setting('linkora_test.invoice')::uuid),'current','aging report includes the invoice in the current bucket when not overdue');
 select is((select outstanding from public.financial_aging_exact(current_setting('linkora_test.org_a')::uuid,current_date) where document_id=current_setting('linkora_test.invoice')::uuid),'69.7500','aging report uses the exact posted tax-inclusive outstanding amount');
 select ok(exists(select 1 from public.audit_logs where org_id=current_setting('linkora_test.org_a')::uuid and entity_type='financial_documents' and entity_id=current_setting('linkora_test.invoice')::uuid and action='update'),'invoice state transitions are audited');
+select set_config('linkora_test.old_invoice',public.create_and_post_financial_document(
+ current_setting('linkora_test.org_a')::uuid,'invoice',current_setting('linkora_test.customer')::uuid,'INV-OLD-001',current_date-8,current_date-8,
+ current_setting('linkora_test.receivable')::uuid,
+ jsonb_build_array(jsonb_build_object('account_id',current_setting('linkora_test.revenue'),'amount','15.0000','description','Historical invoice'))
+)::text,true);
+select set_config('linkora_test.old_invoice_entry',(select journal_entry_id::text from public.financial_documents where id=current_setting('linkora_test.old_invoice')::uuid),true);
+select set_config('linkora_test.old_payment_entry',public.record_financial_document_payment(
+ current_setting('linkora_test.old_invoice')::uuid,current_date,current_setting('linkora_test.cash')::uuid,'5.0000','OLD-RCPT'
+)::text,true);
+select set_config('request.jwt.claim.sub',current_setting('linkora_test.employee'),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.employee'),'role','authenticated','aud','authenticated')::text,true);
+select is((select count(*)::integer from public.financial_documents where id=current_setting('linkora_test.old_invoice')::uuid),0,'employee cannot read an invoice older than seven days');
+select is((select count(*)::integer from public.financial_documents_exact where id=current_setting('linkora_test.old_invoice')::uuid),0,'employee cannot read the historical invoice reporting view');
+select is((select count(*)::integer from public.financial_document_lines where document_id=current_setting('linkora_test.old_invoice')::uuid),0,'employee cannot read historical invoice line items');
+select is((select count(*)::integer from public.financial_document_payments where document_id=current_setting('linkora_test.old_invoice')::uuid),0,'employee cannot read payments linked to historical invoices');
+select is((select count(*)::integer from public.journal_entries where id in (current_setting('linkora_test.old_invoice_entry')::uuid,current_setting('linkora_test.old_payment_entry')::uuid)),0,'employee cannot read historical invoice or payment journals');
+select is((select count(*)::integer from public.journal_lines where entry_id in (current_setting('linkora_test.old_invoice_entry')::uuid,current_setting('linkora_test.old_payment_entry')::uuid)),0,'employee cannot read historical invoice or payment journal lines');
+select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
+select is((select count(*)::integer from public.financial_documents where id=current_setting('linkora_test.old_invoice')::uuid),1,'owner retains access to invoices older than seven days');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.outsider'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.outsider'),'role','authenticated','aud','authenticated')::text,true);
 select throws_ok($$select public.correct_and_resubmit_financial_document_payment((select id from public.financial_document_payments where journal_entry_id=current_setting('linkora_test.payment_entry')::uuid),current_date,current_setting('linkora_test.cash')::uuid,'7.0000','OTHER')$$,
