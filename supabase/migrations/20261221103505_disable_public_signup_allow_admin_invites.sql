@@ -15,3 +15,9 @@ $function$;
 
 drop trigger if exists linkora_block_uninvited_auth_users on auth.users;
 create trigger linkora_block_uninvited_auth_users before insert on auth.users for each row execute function private.reject_uninvited_auth_user();
+
+-- Keep invitation authorization records inaccessible to ordinary members.
+-- The table has no authenticated table grants; this scoped policy is an additional RLS boundary.
+create policy admin_auth_invites_admin_read on public.admin_auth_invites
+  for select to authenticated
+  using (private.has_role(org_id, array['owner','administrator']::public.member_role[]));
