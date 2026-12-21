@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public,extensions;
-select plan(202);
+select plan(197);
 
 select ok(to_regclass('public.fixed_asset_disposals') is not null,'fixed-asset disposal records are installed');
 select ok((select relrowsecurity from pg_class where oid='public.fixed_asset_disposals'::regclass),'fixed-asset disposals enforce row level security');
@@ -341,78 +341,42 @@ select set_config('role','authenticated',true);
 select set_config('linkora_test.supplier',public.create_financial_party(current_setting('linkora_test.org_a')::uuid,'supplier','Synthetic Supplier',null,null)::text,true);
 select throws_ok($$select public.create_financial_document_draft(current_setting('linkora_test.org_a')::uuid,'invoice',current_setting('linkora_test.customer')::uuid,'INV-WRONG-TAX',current_date,current_date,current_setting('linkora_test.receivable')::uuid,jsonb_build_array(jsonb_build_object('account_id',current_setting('linkora_test.revenue'),'amount','1','description','Wrong tax scope','tax_code_id',current_setting('linkora_test.purchase_tax_code'))))$$,
  'Tax code is not valid for this document type','purchase-only tax code cannot be applied to a sales invoice');
-select set_config('linkora_test.bill',public.create_financial_document_draft(current_setting('linkora_test.org_a')::uuid,'bill',current_setting('linkora_test.supplier')::uuid,'BILL-TEST-001',current_date,current_date,current_setting('linkora_test.payable')::uuid,jsonb_build_array(jsonb_build_object('account_id',current_setting('linkora_test.expense'),'amount','40.0000','description','Synthetic supplies','tax_code_id',current_setting('linkora_test.purchase_tax_code'))) )::text,true);
+select set_config('linkora_test.bill',public.create_and_post_financial_document(current_setting('linkora_test.org_a')::uuid,'bill',current_setting('linkora_test.supplier')::uuid,'BILL-TEST-001',current_date,current_date,current_setting('linkora_test.payable')::uuid,jsonb_build_array(jsonb_build_object('account_id',current_setting('linkora_test.expense'),'amount','40.0000','description','Synthetic supplies','tax_code_id',current_setting('linkora_test.purchase_tax_code'))) )::text,true);
 select is((select tax_amount from public.financial_document_lines where document_id=current_setting('linkora_test.bill')::uuid),'2.0000','purchase tax is calculated as a recoverable amount');
 select is((select total from public.financial_documents_exact where id=current_setting('linkora_test.bill')::uuid),'42.0000','supplier bill gross total includes recoverable tax');
-select set_config('linkora_test.invoice',public.create_financial_document_draft(
+select is((select status from public.financial_documents where id=current_setting('linkora_test.bill')::uuid),'issued','supplier bill is issued immediately when saved');
+select is((select status::text from public.journal_entries where id=(select journal_entry_id from public.financial_documents where id=current_setting('linkora_test.bill')::uuid)),'posted','supplier bill journal posts immediately');
+select set_config('linkora_test.invoice',public.create_and_post_financial_document(
  current_setting('linkora_test.org_a')::uuid,'invoice',current_setting('linkora_test.customer')::uuid,'INV-TEST-001',current_date,current_date,
  current_setting('linkora_test.receivable')::uuid,
  jsonb_build_array(jsonb_build_object('account_id',current_setting('linkora_test.revenue'),'amount','100.0000','description','Synthetic consulting service','tax_code_id',current_setting('linkora_test.tax_code')))
 )::text,true);
-select is((select status from public.financial_documents where id=current_setting('linkora_test.invoice')::uuid),'draft','invoice begins as an editable draft');
+select set_config('linkora_test.invoice_entry',(select journal_entry_id::text from public.financial_documents where id=current_setting('linkora_test.invoice')::uuid),true);
+select is((select status from public.financial_documents where id=current_setting('linkora_test.invoice')::uuid),'issued','invoice is issued immediately when saved');
+select is((select status::text from public.journal_entries where id=current_setting('linkora_test.invoice_entry')::uuid),'posted','invoice journal posts immediately on save');
 select is((select tax_amount from public.financial_document_lines where document_id=current_setting('linkora_test.invoice')::uuid),'10.0000','tax amount is calculated and snapshotted with NUMERIC precision');
 select is((select total from public.financial_documents_exact where id=current_setting('linkora_test.invoice')::uuid),'110.0000','invoice gross total includes line tax');
-select set_config('linkora_test.invoice_entry',public.submit_financial_document(current_setting('linkora_test.invoice')::uuid)::text,true);
-select is((select status::text from public.journal_entries where id=current_setting('linkora_test.invoice_entry')::uuid),'submitted','invoice submission creates a journal in review');
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
-select public.queue_journal_entry(current_setting('linkora_test.invoice_entry')::uuid);
-select is((select status::text from public.journal_entries where id=current_setting('linkora_test.invoice_entry')::uuid),'pending_approval','invoice journal enters approval queue');
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
-select throws_ok($$select public.approve_journal_entry(current_setting('linkora_test.invoice_entry')::uuid)$$,
- 'Maker-checker: the creator cannot approve their own entry','invoice maker cannot approve their own journal');
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
-select public.approve_journal_entry(current_setting('linkora_test.invoice_entry')::uuid);
-select is((select status::text from public.journal_entries where id=current_setting('linkora_test.invoice_entry')::uuid),'approved','authorized checker approves invoice journal');
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
-select public.post_journal_entry(current_setting('linkora_test.invoice_entry')::uuid);
-select is((select status from public.financial_documents where id=current_setting('linkora_test.invoice')::uuid),'issued','invoice issues only after journal posting');
 select is((select credit from public.journal_lines where entry_id=current_setting('linkora_test.invoice_entry')::uuid and account_id=current_setting('linkora_test.tax_liability')::uuid),'10.0000','posted invoice credits the configured tax liability account');
 select is((select sales_tax from public.tax_activity_exact(current_setting('linkora_test.org_a')::uuid,current_date,current_date) where tax_code_id=current_setting('linkora_test.tax_code')::uuid),'10.0000','tax activity report reflects posted invoice tax');
 select set_config('linkora_test.payment_entry',public.record_financial_document_payment(
  current_setting('linkora_test.invoice')::uuid,current_date,current_setting('linkora_test.cash')::uuid,'40.2500','RCPT-001'
 )::text,true);
-select is((select status::text from public.journal_entries where id=current_setting('linkora_test.payment_entry')::uuid),'submitted','customer payment creates a submitted journal draft');
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
-select public.queue_journal_entry(current_setting('linkora_test.payment_entry')::uuid);
-select public.approve_journal_entry(current_setting('linkora_test.payment_entry')::uuid);
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
-select public.post_journal_entry(current_setting('linkora_test.payment_entry')::uuid);
-select is((select paid from public.financial_documents_exact where id=current_setting('linkora_test.invoice')::uuid),'40.2500','invoice payment counts only after posting and retains decimal precision');
+select is((select status::text from public.journal_entries where id=current_setting('linkora_test.payment_entry')::uuid),'posted','customer payment posts immediately when saved');
+select is((select paid from public.financial_documents_exact where id=current_setting('linkora_test.invoice')::uuid),'40.2500','invoice paid balance updates immediately after saving payment');
 select is((select outstanding from public.financial_documents_exact where id=current_setting('linkora_test.invoice')::uuid),'69.7500','invoice outstanding balance includes tax and remains exact after partial payment');
 select is((select aging_bucket from public.financial_aging_exact(current_setting('linkora_test.org_a')::uuid,current_date) where document_id=current_setting('linkora_test.invoice')::uuid),'current','aging report includes the invoice in the current bucket when not overdue');
 select is((select outstanding from public.financial_aging_exact(current_setting('linkora_test.org_a')::uuid,current_date) where document_id=current_setting('linkora_test.invoice')::uuid),'69.7500','aging report uses the exact posted tax-inclusive outstanding amount');
 select ok(exists(select 1 from public.audit_logs where org_id=current_setting('linkora_test.org_a')::uuid and entity_type='financial_documents' and entity_id=current_setting('linkora_test.invoice')::uuid and action='update'),'invoice state transitions are audited');
-select set_config('linkora_test.rejected_payment_entry',public.record_financial_document_payment(current_setting('linkora_test.invoice')::uuid,current_date,current_setting('linkora_test.cash')::uuid,'5.0000','RCPT-REJECT')::text,true);
-select set_config('linkora_test.rejected_payment',(select id::text from public.financial_document_payments where journal_entry_id=current_setting('linkora_test.rejected_payment_entry')::uuid),true);
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
-select public.queue_journal_entry(current_setting('linkora_test.rejected_payment_entry')::uuid);
-select public.reject_journal_entry(current_setting('linkora_test.rejected_payment_entry')::uuid,'Correct the receipt date and reference');
-select is((select status::text from public.journal_entries where id=current_setting('linkora_test.rejected_payment_entry')::uuid),'draft','rejected payment returns to a draft for correction');
-select is((select rejection_reason from public.journal_entries where id=current_setting('linkora_test.rejected_payment_entry')::uuid),'Correct the receipt date and reference','payment rejection reason remains visible for the maker');
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
-select public.correct_and_resubmit_financial_document_payment(current_setting('linkora_test.rejected_payment')::uuid,current_date,current_setting('linkora_test.bank')::uuid,'6.2500','RCPT-CORRECTED');
-select is((select amount::text||':'||reference from public.financial_document_payments where id=current_setting('linkora_test.rejected_payment')::uuid),'6.2500:RCPT-CORRECTED','payment correction updates the reserved amount and reference');
-select is((select status::text from public.journal_entries where id=current_setting('linkora_test.rejected_payment_entry')::uuid),'submitted','corrected payment resubmits its existing journal');
-select is((select sum(debit)=sum(credit) and sum(debit)=6.2500 from public.journal_lines where entry_id=current_setting('linkora_test.rejected_payment_entry')::uuid),true,'corrected payment journal remains balanced at exact NUMERIC precision');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.outsider'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.outsider'),'role','authenticated','aud','authenticated')::text,true);
-select throws_ok($$select public.correct_and_resubmit_financial_document_payment(current_setting('linkora_test.rejected_payment')::uuid,current_date,current_setting('linkora_test.cash')::uuid,'7.0000','OTHER')$$,
- 'Only the payment creator may correct it','another organization member cannot correct the payment creator record');
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
-select public.queue_journal_entry(current_setting('linkora_test.rejected_payment_entry')::uuid);
-select public.approve_journal_entry(current_setting('linkora_test.rejected_payment_entry')::uuid);
+select throws_ok($$select public.correct_and_resubmit_financial_document_payment((select id from public.financial_document_payments where journal_entry_id=current_setting('linkora_test.payment_entry')::uuid),current_date,current_setting('linkora_test.cash')::uuid,'7.0000','OTHER')$$,
+ 'Only the payment creator may correct it','another organization member cannot correct a payment');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
-select public.post_journal_entry(current_setting('linkora_test.rejected_payment_entry')::uuid);
+select throws_ok($$select public.correct_and_resubmit_financial_document_payment((select id from public.financial_document_payments where journal_entry_id=current_setting('linkora_test.payment_entry')::uuid),current_date,current_setting('linkora_test.bank')::uuid,'6.2500','RCPT-CORRECTED')$$,
+ 'Only a rejected payment draft can be corrected','posted payments cannot be corrected as rejected drafts');
+select throws_ok($$select public.resubmit_financial_document_payment((select id from public.financial_document_payments where journal_entry_id=current_setting('linkora_test.payment_entry')::uuid))$$,
+ 'Only a rejected payment draft can be resubmitted','posted payments cannot be resubmitted');
 select set_config('linkora_test.invoice_reversal',public.reverse_journal_entry(current_setting('linkora_test.invoice_entry')::uuid,current_date,'Synthetic correction test')::text,true);
 select public.submit_journal_entry(current_setting('linkora_test.invoice_reversal')::uuid);
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
