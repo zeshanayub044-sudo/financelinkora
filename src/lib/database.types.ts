@@ -62,6 +62,7 @@ export type Database = { public: {
     update_financial_document_draft: {Args:{p_document:string;p_party:string;p_document_number:string;p_issue_date:string;p_due_date:string;p_control_account:string;p_lines:FinancialDocumentLineInput[]};Returns:undefined};
     submit_financial_document: {Args:{p_document:string};Returns:string};
     create_and_post_financial_document: {Args:{p_org:string;p_document_type:"invoice"|"bill";p_party:string;p_document_number:string;p_issue_date:string;p_due_date:string;p_control_account:string;p_lines:FinancialDocumentLineInput[]};Returns:string};
+    create_and_post_journal_entry: {Args:{p_org:string;p_entry_date:string;p_reference:string|null;p_description:string;p_currency:string;p_exchange_rate:number|string;p_entry_kind:string;p_lines:JournalLineInput[]};Returns:string};
     update_and_post_financial_document: {Args:{p_document:string;p_party:string;p_document_number:string;p_issue_date:string;p_due_date:string;p_control_account:string;p_lines:FinancialDocumentLineInput[]};Returns:undefined};
     record_financial_document_payment: {Args:{p_document:string;p_payment_date:string;p_account:string;p_amount:number|string;p_reference?:string|null};Returns:string};
     resubmit_financial_document_payment: {Args:{p_payment:string};Returns:string};
