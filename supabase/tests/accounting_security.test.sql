@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public,extensions;
-select plan(204);
+select plan(205);
 
 select ok(to_regclass('public.fixed_asset_disposals') is not null,'fixed-asset disposal records are installed');
 select ok((select relrowsecurity from pg_class where oid='public.fixed_asset_disposals'::regclass),'fixed-asset disposals enforce row level security');
@@ -381,6 +381,7 @@ select set_config('linkora_test.old_payment_entry',public.record_financial_docum
 )::text,true);
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.employee'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.employee'),'role','authenticated','aud','authenticated')::text,true);
+select is((select count(*)::integer from public.financial_documents where id=current_setting('linkora_test.invoice')::uuid),1,'employee can read invoices within the last seven days');
 select is((select count(*)::integer from public.financial_documents where id=current_setting('linkora_test.old_invoice')::uuid),0,'employee cannot read an invoice older than seven days');
 select is((select count(*)::integer from public.financial_documents_exact where id=current_setting('linkora_test.old_invoice')::uuid),0,'employee cannot read the historical invoice reporting view');
 select is((select count(*)::integer from public.financial_document_lines where document_id=current_setting('linkora_test.old_invoice')::uuid),0,'employee cannot read historical invoice line items');
