@@ -82,8 +82,17 @@ async function load(){
   if(summaryResult.error)throw summaryResult.error;if(dailyResult.error)throw dailyResult.error;if(cashAccountsResult.error)throw cashAccountsResult.error;if(chartJournalResult.error)throw chartJournalResult.error;
   const chartJournals=chartJournalResult.data||[];if(chartJournals.length){const lineResult=await supabase.from("journal_lines").select("entry_id,debit").eq("org_id",orgId).in("entry_id",chartJournals.map((j:any)=>j.id));if(lineResult.error)throw lineResult.error;const amounts=new Map<string,number>();for(const line of lineResult.data||[])amounts.set(line.entry_id,(amounts.get(line.entry_id)||0)+Number(line.debit||0));chartEntries.value=chartJournals.map((j:any)=>({...j,amount:amounts.get(j.id)||0}));}else chartEntries.value=[];
   metrics.value=summaryResult.data?.[0]||null;dailyMetrics.value=dailyResult.data?.[0]||null;
-  const cashAccountIds=(cashAccountsResult.data||[]).map((a:any)=>a.id);
-  if(cashAccountIds.length){const activity=await supabase.from("ledger_exact").select("account_id,account_name,entry_no,entry_date,description,debit,credit").eq("org_id",orgId).eq("entry_date",today()).in("account_id",cashAccountIds).order("entry_no",{ascending:false}).limit(8);if(activity.error)throw activity.error;cashActivity.value=activity.data||[];}
+  // Only send valid account UUIDs to PostgREST. A malformed/empty account row
+  // must never turn into an "in.(undefined)" filter and block the whole workspace.
+  const cashAccountIds=(cashAccountsResult.data||[])
+   .map((a:any)=>a?.id)
+   .filter((id:unknown):id is string=>typeof id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id));
+  cashActivity.value=[];
+  if(cashAccountIds.length){
+   const activity=await supabase.from("ledger_exact").select("account_id,account_name,entry_no,entry_date,description,debit,credit").eq("org_id",orgId).eq("entry_date",today()).in("account_id",cashAccountIds).order("entry_no",{ascending:false}).limit(8);
+   if(activity.error)throw activity.error;
+   cashActivity.value=activity.data||[];
+  }
   if(page.value==="dashboard"){
    const r=await supabase.from("journal_entries").select("id,entry_no,entry_date,description").eq("org_id",orgId).eq("status","posted").order("created_at",{ascending:false}).limit(5);
    if(r.error)throw r.error;rows.value=r.data||[];
@@ -131,7 +140,14 @@ async function load(){
   }else if(page.value==="projects"||page.value==="departments"){
    const r=await supabase.from(page.value).select("*").eq("org_id",orgId).order("code");if(r.error)throw r.error;rows.value=r.data||[];
   }else if(route.path.startsWith("/customers/")||route.path.startsWith("/suppliers/")||["tax","reports","statements","cash-flow","ratios","income","expenses","banking","payroll","fixed-assets","settings","projects","departments","budgets"].includes(page.value)){}else{notice.value="This module is being ported from the legacy interface. No sample financial data is displayed.";}
- }catch(e){error.value=e instanceof Error?e.message:"Unable to load this workspace.";}
+ }catch(e){
+  // Supabase/PostgREST errors are plain objects, not always Error instances.
+  const detail=(e as {message?:unknown;details?:unknown;hint?:unknown;code?:unknown})||{};
+  const message=typeof detail.message==="string"?detail.message:"Unable to load this workspace.";
+  const extra=[detail.code,detail.details,detail.hint].filter((v)=>typeof v==="string"&&v.length).join(" · ");
+  error.value=extra?message+" ("+extra+")":message;
+  console.error("Linkora Finance workspace load failed",e);
+ }
  finally{loading.value=false;}
 }
 async function createOrg(){
