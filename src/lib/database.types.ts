@@ -9,6 +9,7 @@ type FinancialDocumentLineInput = { account_id: string; amount: number | string;
 
 export type Database = { public: {
   Tables: {
+    admin_auth_invites: Table<{id:string;email:string;org_id:string;invited_by:string;created_at:string;expires_at:string;consumed_at:string|null}, {id?:string;email:string;org_id:string;invited_by:string;created_at?:string;expires_at?:string;consumed_at?:string|null}>;
     organizations: Table<{ id:string; name:string; legal_name:string|null; country:string|null; city:string|null; base_currency:string; fy_start_month:number; accounting_method:string; require_approval:boolean; journal_seq:number; created_at:string }, { id?:string; name:string; legal_name?:string|null; country?:string|null; city?:string|null; base_currency?:string; fy_start_month?:number; accounting_method?:string; require_approval?:boolean; journal_seq?:number; created_at?:string }>;
     user_profiles: Table<{id:string;full_name:string|null;created_at:string}>;
     organization_members: Table<{org_id:string;user_id:string;role:MemberRole}>;
