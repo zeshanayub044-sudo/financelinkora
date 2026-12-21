@@ -3,7 +3,7 @@ CREATE OR REPLACE FUNCTION public.correct_and_resubmit_financial_document_paymen
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO ''
+ set search_path = ''
 AS $function$
 declare payment public.financial_document_payments%rowtype;d public.financial_documents%rowtype;actor uuid:=auth.uid();
   entry_state public.entry_status;rejection text;total_reserved numeric(30,4);document_total numeric(30,4);lines jsonb;
@@ -50,7 +50,7 @@ CREATE OR REPLACE FUNCTION public.create_and_post_financial_document(p_org uuid,
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO ''
+ set search_path = ''
 AS $function$
 declare doc_id uuid;
 begin
@@ -64,7 +64,7 @@ CREATE OR REPLACE FUNCTION public.record_financial_document_payment(p_document u
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO ''
+ set search_path = ''
 AS $function$
 declare d public.financial_documents%rowtype;actor uuid:=auth.uid();reserved numeric(30,4);gross_total numeric(30,4);
   org_currency char(3);new_payment uuid;journal_id uuid;payment_lines jsonb;
@@ -106,7 +106,7 @@ CREATE OR REPLACE FUNCTION public.resubmit_financial_document_payment(p_payment 
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO ''
+ set search_path = ''
 AS $function$
 declare payment public.financial_document_payments%rowtype;d public.financial_documents%rowtype;actor uuid:=auth.uid();
   document_id uuid;amount_reserved numeric(30,4);document_total numeric(30,4);lines jsonb;journal_state public.entry_status;
@@ -149,7 +149,7 @@ CREATE OR REPLACE FUNCTION public.submit_financial_document(p_document uuid)
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO ''
+ set search_path = ''
 AS $function$
 declare d public.financial_documents%rowtype;actor uuid:=auth.uid();org_currency char(3);journal_id uuid;lines jsonb;
 begin
@@ -189,7 +189,7 @@ CREATE OR REPLACE FUNCTION public.update_and_post_financial_document(p_document 
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO ''
+ set search_path = ''
 AS $function$
 begin
   perform public.update_financial_document_draft(p_document,p_party,p_document_number,p_issue_date,p_due_date,p_control_account,p_lines);
