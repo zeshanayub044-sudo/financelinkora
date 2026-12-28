@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public,extensions;
-select plan(207);
+select plan(208);
 
 select ok(to_regclass('public.fixed_asset_disposals') is not null,'fixed-asset disposal records are installed');
 select ok((select relrowsecurity from pg_class where oid='public.fixed_asset_disposals'::regclass),'fixed-asset disposals enforce row level security');
@@ -80,18 +80,32 @@ select throws_ok(
  'public self-service Auth signup is blocked'
 );
 
-insert into auth.users(id,aud,role,email,encrypted_password,raw_app_meta_data,raw_user_meta_data,invited_at)
-values
- (current_setting('linkora_test.maker')::uuid,'authenticated','authenticated','maker-'||gen_random_uuid()||'@linkora.test','','{}','{}',now()),
- (current_setting('linkora_test.checker')::uuid,'authenticated','authenticated','checker-'||gen_random_uuid()||'@linkora.test','','{}','{}',now()),
- (current_setting('linkora_test.outsider')::uuid,'authenticated','authenticated','outsider-'||gen_random_uuid()||'@linkora.test','','{}','{}',now()),
- (current_setting('linkora_test.employee')::uuid,'authenticated','authenticated','employee-'||gen_random_uuid()||'@linkora.test','','{}','{}',now());
-
 insert into public.organizations(id,name,base_currency,fy_start_month)
 values
  (current_setting('linkora_test.org_a')::uuid,'Local test org A','USD',extract(month from current_date)::integer),
  (current_setting('linkora_test.org_b')::uuid,'Local test org B','USD',extract(month from current_date)::integer),
  (current_setting('linkora_test.org_c')::uuid,'Local fiscal close test org','USD',1);
+
+-- The auth trigger now requires a real, short-lived admin authorization row.
+-- Seed one invitation per synthetic user so these fixtures exercise the same
+-- allow-listed path as the production admin-create-user Edge Function.
+insert into public.admin_auth_invites(email,org_id,invited_by)
+select v.email,current_setting('linkora_test.org_a')::uuid,current_setting('linkora_test.maker')::uuid
+from (values
+ ('maker-fixture@linkora.test'),
+ ('checker-fixture@linkora.test'),
+ ('outsider-fixture@linkora.test'),
+ ('employee-fixture@linkora.test')
+) as v(email);
+
+insert into auth.users(id,aud,role,email,encrypted_password,raw_app_meta_data,raw_user_meta_data,invited_at)
+values
+ (current_setting('linkora_test.maker')::uuid,'authenticated','authenticated','maker-fixture@linkora.test','','{}','{}',now()),
+ (current_setting('linkora_test.checker')::uuid,'authenticated','authenticated','checker-fixture@linkora.test','','{}','{}',now()),
+ (current_setting('linkora_test.outsider')::uuid,'authenticated','authenticated','outsider-fixture@linkora.test','','{}','{}',now()),
+ (current_setting('linkora_test.employee')::uuid,'authenticated','authenticated','employee-fixture@linkora.test','','{}','{}',now());
+
+select is((select count(*)::integer from public.admin_auth_invites where consumed_at is not null),4,'each authorized synthetic invitation is consumed exactly once');
 insert into public.organization_members(org_id,user_id,role) values
  (current_setting('linkora_test.org_a')::uuid,current_setting('linkora_test.maker')::uuid,'owner'),
  (current_setting('linkora_test.org_a')::uuid,current_setting('linkora_test.checker')::uuid,'finance_manager'),
