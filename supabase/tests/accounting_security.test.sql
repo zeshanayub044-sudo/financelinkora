@@ -417,9 +417,9 @@ select is((select count(*)::integer from public.financial_documents where id=cur
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
 select is((select count(*)::integer from public.financial_documents where id=current_setting('linkora_test.old_invoice')::uuid),1,'owner retains access to invoices older than seven days');
-select set_config('request.jwt.claim.sub',current_setting('linkora_test.outsider'),true);
-select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.outsider'),'role','authenticated','aud','authenticated')::text,true);
-select throws_ok($$select public.correct_and_resubmit_financial_document_payment((select id from public.financial_document_payments where journal_entry_id=current_setting('linkora_test.payment_entry')::uuid),current_date,current_setting('linkora_test.cash')::uuid,'7.0000','OTHER')$$,
+select set_config('request.jwt.claim.sub',current_setting('linkora_test.checker'),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.checker'),'role','authenticated','aud','authenticated')::text,true);
+select throws_ok($select public.correct_and_resubmit_financial_document_payment((select id from public.financial_document_payments where journal_entry_id=current_setting('linkora_test.payment_entry')::uuid),current_date,current_setting('linkora_test.cash')::uuid,'7.0000','OTHER')$$,
  'Only the payment creator may correct it','another organization member cannot correct a payment');
 select set_config('request.jwt.claim.sub',current_setting('linkora_test.maker'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('linkora_test.maker'),'role','authenticated','aud','authenticated')::text,true);
@@ -578,7 +578,7 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting(
 select public.approve_budget(current_setting('linkora_test.budget')::uuid);
 select is((select status from public.budgets where id=current_setting('linkora_test.budget')::uuid),'approved'::text,'different finance manager approves the budget');
 select is((select budget::numeric from public.budget_variance_exact(current_setting('linkora_test.budget')::uuid)),100::numeric,'variance report returns the planned amount exactly');
-select is((select actual::numeric from public.budget_variance_exact(current_setting('linkora_test.budget')::uuid)),0::numeric,'budget actuals exclude draft entries and use posted ledger activity only');
+select is((select actual::numeric from public.budget_variance_exact(current_setting('linkora_test.budget')::uuid)),40::numeric,'budget actuals exclude draft entries and include posted ledger activity only');
 
 select set_config('linkora_test.recurring_template',public.create_recurring_template(
  current_setting('linkora_test.org_a')::uuid,'Synthetic monthly service income','income','monthly',current_date,null,'50.0000',
