@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public,extensions;
-select plan(208);
+select plan(210);
 
 select ok(to_regclass('public.fixed_asset_disposals') is not null,'fixed-asset disposal records are installed');
 select ok((select relrowsecurity from pg_class where oid='public.fixed_asset_disposals'::regclass),'fixed-asset disposals enforce row level security');
@@ -16,6 +16,8 @@ select ok(not has_table_privilege('authenticated','public.fiscal_year_closings',
 select ok(has_function_privilege('authenticated','public.create_fiscal_year_close_draft(uuid,uuid,uuid)','execute'),'fiscal close creation is exposed only through its validated workflow');
 select ok(exists(select 1 from pg_trigger where tgrelid='public.accounting_periods'::regclass and tgname='guard_fiscal_year_period_lock' and not tgisinternal),'fiscal year period lock requires an approved closing journal');
 select is((select public from storage.buckets where id='linkora-finance-receipts'),false,'receipt bucket is private');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='admin_auth_invites' and policyname='admin_auth_invites_admin_read' and roles @> array['authenticated']::name[] and cmd='SELECT'),'admin invitation table has an admin-scoped RLS policy');
+select ok(not has_table_privilege('authenticated','public.admin_auth_invites','select'),'authenticated clients cannot read invitation authorization records directly');
 
 select set_config('linkora_test.org_a',gen_random_uuid()::text,true);
 select set_config('linkora_test.org_b',gen_random_uuid()::text,true);
